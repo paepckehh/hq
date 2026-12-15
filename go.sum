@@ -34,5 +34,5 @@ paepcke.de/codereview v0.1.54 h1:hFodnS5KTPu7UOv8RGr5AVwsN3iuVRus8z3lkKsh7aY=
 paepcke.de/codereview v0.1.54/go.mod h1:3bMkPgU4elZiAQPS/PuZymqs+Kq7j0NyCaI7uoBp8lo=
 paepcke.de/signify v0.1.40 h1:X8S5N1/BpFelNIShb3n43Fb8L9NrJlbun5+bbWLwmMk=
 paepcke.de/signify v0.1.40/go.mod h1:/LFAuDZ3mkJYAiIAgywao7LLuJKUh012dvwwznfUq3A=
-paepcke.de/sphincs v0.1.37 h1:JDVdl+9U/dtVKzC4OYzF27vzcANess/hIKS85eiOZ5Q=
-paepcke.de/sphincs v0.1.37/go.mod h1:XSVJJ0QkhL9wTabPI6ENm/SNqMr4TfDOK7prrNKugjE=
+paepcke.de/sphincs v0.1.41 h1:cgCFxDvqdqdRsGZLhiTB6Ar0ZkdE1o3CQUZNaaQ9/Sk=
+paepcke.de/sphincs v0.1.41/go.mod h1:XSVJJ0QkhL9wTabPI6ENm/SNqMr4TfDOK7prrNKugjE=
