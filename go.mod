@@ -9,7 +9,7 @@ require (
 	golang.org/x/term v0.49.0
 	paepcke.de/codereview v0.1.54
 	paepcke.de/signify v0.1.40
-	paepcke.de/sphincs v0.1.41
+	paepcke.de/sphincs v0.1.42
 )
 
 require (
