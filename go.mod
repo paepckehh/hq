@@ -1,6 +1,6 @@
 module paepcke.de/hq
 
-go 1.27.2
+go 1.27.4
 
 require (
 	github.com/klauspost/compress v1.21.0
@@ -9,11 +9,11 @@ require (
 	golang.org/x/term v0.49.0
 	paepcke.de/codereview v0.1.54
 	paepcke.de/signify v0.1.40
-	paepcke.de/sphincs v0.1.42
+	paepcke.de/sphincs v0.1.44
 )
 
 require (
-	github.com/zeebo/blake3 v0.2.4 // indirect
+	github.com/zeebo/blake3 v0.3.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/tools v0.49.0 // indirect
 	mvdan.cc/gofumpt v0.12.0 // indirect
