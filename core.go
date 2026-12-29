@@ -17,19 +17,18 @@ import (
 
 // const
 const (
-	_symlinkBrokenHashLegacy = "ac169ead597dac88b2d7223edd85c9895392532cfc7a3c5c29a3fbe3ccba37f2"
-	_linefeed                = '\n'
-	_linefeedS               = "\n"
-	_empty                   = ""
-	_space                   = " "
-	_signifyPubExt           = ".signify.pub"
+	_symlinkBrokenHash = "ac169ead597dac88b2d7223edd85c9895392532cfc7a3c5c29a3fbe3ccba37f2"
+	_linefeed          = '\n'
+	_linefeedS         = "\n"
+	_empty             = ""
+	_space             = " "
+	_signifyPubExt     = ".signify.pub"
 )
 
 // var
 var (
-	cr                 = codereview.NewConfigBatch()
-	crMu               sync.Mutex
-	_symlinkBrokenHash = strings.Repeat("!", HashSize)
+	cr   = codereview.NewConfigBatch()
+	crMu sync.Mutex
 )
 
 // codeReviewHash ...

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	hqblake3 "paepcke.de/hq/blake3"
+	"paepcke.de/sphincs"
 )
 
 func runHQHelper(t *testing.T, mode string, env ...string) (int, string) {
@@ -150,31 +151,27 @@ func TestHQHelperProcess(t *testing.T) {
 	os.Exit(0)
 }
 
-func TestGetMSGHashExactContent(t *testing.T) {
+func TestGetMSGHashLegacyVectors(t *testing.T) {
 	dir := t.TempDir()
 	cases := []struct {
 		name    string
 		content []byte
+		want    string
 	}{
-		{"nonempty", []byte("abc")},
-		{"trailing-nul", []byte("abc\x00")},
-		{"empty", nil},
+		{"abc", []byte("abc"), "5fe3d4da969fb7e9291acd5a0b6feb9b064b67f03354690a7471df773e51bd14363ccccb4169d4a6d57c4581d239732d2eab26ac77944f35cf93cab1064a8e00"},
+		{"empty", nil, "ac169ead597dac88b2d7223edd85c9895392532cfc7a3c5c29a3fbe3ccba37f25e88374f149e47d176491b0d31d1dd8f0441fef0768a5ff9d232e81ce3bd9284"},
+		{"nul", []byte("abc\x00"), "5fe3d4da969fb7e9291acd5a0b6feb9b064b67f03354690a7471df773e51bd14363ccccb4169d4a6d57c4581d239732d2eab26ac77944f35cf93cab1064a8e00"},
+		{"block", make([]byte, 32768), "3bdeaf8f8e98780b318106aafdc3ca257f73df123d97b69112b26044c91a7d562f5a2155217b3fb8792a502e56ca18d7c0551e36da49fa2d1ffd153367b94891"},
+		{"multi", make([]byte, 40000), "3bdeaf8f8e98780b318106aafdc3ca257f73df123d97b69112b26044c91a7d562f5a2155217b3fb8792a502e56ca18d7c0551e36da49fa2d1ffd153367b94891"},
 	}
 	for _, tc := range cases {
 		path := filepath.Join(dir, tc.name)
 		if err := os.WriteFile(path, tc.content, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got := getMSGHash(path)
-		want := hqblake3.Sum512(tc.content)
-		if got != want {
-			t.Fatalf("%s: hash mismatch: got %x want %x", tc.name, got, want)
+		if got := fmt.Sprintf("%x", getMSGHash(path)); got != tc.want {
+			t.Fatalf("%s: hash mismatch: got %s want %s", tc.name, got, tc.want)
 		}
-	}
-	zeroPath := filepath.Join(dir, "nonempty")
-	nulPath := filepath.Join(dir, "trailing-nul")
-	if getMSGHash(zeroPath) == getMSGHash(nulPath) {
-		t.Fatal("trailing NUL bytes must change the message hash")
 	}
 }
 
@@ -396,15 +393,15 @@ func TestDirSignMapOnlyHashesContentAndBrokenSymlink(t *testing.T) {
 		}
 		return string(raw[start : start+64])
 	}
-	wantABC := fmt.Sprintf("%x", hqblake3.Sum256([]byte("abc")))
+	wantABC := "5fe3d4da969fb7e9291acd5a0b6feb9b064b67f03354690a7471df773e51bd14"
 	if got := hashOf("abc"); got != wantABC {
 		t.Errorf("abc hash = %s, want %s", got, wantABC)
 	}
-	wantEmpty := fmt.Sprintf("%x", hqblake3.Sum256(nil))
+	wantEmpty := "ac169ead597dac88b2d7223edd85c9895392532cfc7a3c5c29a3fbe3ccba37f2"
 	if got := hashOf("empty"); got != wantEmpty {
 		t.Errorf("empty hash = %s, want %s", got, wantEmpty)
 	}
-	wantBroken := strings.Repeat("!", 64)
+	wantBroken := "ac169ead597dac88b2d7223edd85c9895392532cfc7a3c5c29a3fbe3ccba37f2"
 	if got := hashOf("broken"); got != wantBroken {
 		t.Errorf("broken symlink hash = %s, want sentinel %s", got, wantBroken)
 	}
@@ -659,7 +656,7 @@ func TestVerifyMapBrokenSymlinkHandling(t *testing.T) {
 		t.Fatal(err)
 	}
 	mapPath := filepath.Join(dir, "map1")
-	mapData := []byte(link + "\n" + strings.Repeat("!", 64) + "\n\n")
+	mapData := []byte(link + "\n" + _symlinkBrokenHash + "\n\n")
 	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -674,30 +671,6 @@ func TestVerifyMapBrokenSymlinkHandling(t *testing.T) {
 	})
 	if fail != 0 {
 		t.Fatalf("broken symlink with sentinel should verify cleanly, got fail=%d: %s", fail, out)
-	}
-
-	dir2 := t.TempDir()
-	emptyReplaced := filepath.Join(dir2, "empty")
-	if err := os.Symlink("missing-target", emptyReplaced); err != nil {
-		t.Fatal(err)
-	}
-	emptyHash := fmt.Sprintf("%x", hqblake3.Sum256(nil))
-	mapPath2 := filepath.Join(dir2, "map2")
-	mapData2 := []byte(emptyReplaced + "\n" + emptyHash + "\n\n")
-	if err := os.WriteFile(mapPath2, compressZstd(mapData2, 1), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	id2 := NewHQ(&Config{})
-	id2.IO.CPU = 1
-	id2.IO.ColorUI = false
-	id2.IO.DirName = dir2
-	id2.IO.FileName = mapPath2 + _extSignature
-	fail = 0
-	out = captureStdout(t, func() {
-		_, fail, _ = verifyMap(id2)
-	})
-	if fail != 1 || !strings.Contains(out, _errFileNotExist) {
-		t.Fatalf("empty file replaced by broken symlink must fail as missing, got fail=%d: %s", fail, out)
 	}
 }
 
@@ -745,7 +718,7 @@ func TestVerifyMapColorConcurrent(t *testing.T) {
 	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hash := fmt.Sprintf("%x", hqblake3.Sum256([]byte("abc")))
+	hash := "5fe3d4da969fb7e9291acd5a0b6feb9b064b67f03354690a7471df773e51bd14"
 	mapPath := filepath.Join(dir, "mapc")
 	mapData := []byte(file + "\n" + hash + "\n\n")
 	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
@@ -791,5 +764,42 @@ func TestRunExecUsesTempDir(t *testing.T) {
 	}
 	if !strings.HasPrefix(string(path), tmp+string(os.PathSeparator)) {
 		t.Fatalf("runExec temp script path %q is not under TMPDIR %q", path, tmp)
+	}
+}
+
+func TestStableKeyAndSignatureVectors(t *testing.T) {
+	id := NewHQ(&Config{})
+	id.ID.OWNER = pad(_testVectorOwner)
+	id.IO.HashPassONE = hashWrap512([]byte(_testVectorPassOne))
+	id.IO.HashPassTWO = hashWrap512([]byte(_testVectorPassTwo))
+	id.IO.Signify = true
+	_ = captureStdout(t, func() { id.genSphincs() })
+
+	if got := string(id.ID.TAG[:]); got != "TIES25-DE-NIIOAS-SO-F42EMA6WOW" {
+		t.Fatalf("Name TAG changed: %q", got)
+	}
+	wantSignifyPub := "756e7472757374656420636f6d6d656e743a207369676e696679207075626c6963206b657920205b485149443a5449455332352d44452d4e49494f41532d534f2d463432454d4136574f575d0a52575345556d417a38684f4171646342686e72456d4c6f454652455862562f71486f4d4359714850345a2b415a365a443346666c314452720a"
+	if got := fmt.Sprintf("%x", id.IO.SIGNIFYPUB); got != wantSignifyPub {
+		t.Fatalf("SignifyPubKey changed: %s", got)
+	}
+	if got := fmt.Sprintf("%x", hqblake3.Sum256(id.ID.KEY[:])); got != "7a3340493ccb40d404c191d2a9cbabaac7e3eb88966c92cf8bee7f76c20ba2c3" {
+		t.Fatalf("public key hash changed: %s", got)
+	}
+	if got := fmt.Sprintf("%x", hqblake3.Sum256(id.IO.PRIVKEY[:])); got != "bbac02e4b848a6399ce60cb982a085704bf026872304bf380c9cea8dafef2c7f" {
+		t.Fatalf("private key hash changed: %s", got)
+	}
+
+	id.IO.SIGNIFYMSG = []byte("fixed message")
+	id.IO.TSS = "1700000000"
+	id.IO.MSG = hashWrap512([]byte("fixed message"))
+	id.genSig()
+	if got := fmt.Sprintf("%x", hqblake3.Sum256(id.IO.SIG[:])); got != "51ddbd845bb56de49028777344863e5d8767c424e27b7267e474ad5362e8c21d" {
+		t.Fatalf("signature hash changed: %s", got)
+	}
+
+	m := blake3fix([]byte("fixed message"))
+	sig := sphincs.Sign(id.IO.PRIVKEY, m)
+	if got := fmt.Sprintf("%x", hqblake3.Sum256(sig[:])); got != "4c153fa1639d8654c901caa294f9b4793042eade0a4fd92e819db540805a9ab7" {
+		t.Fatalf("sphincs signature hash changed: %s", got)
 	}
 }

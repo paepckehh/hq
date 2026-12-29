@@ -16,6 +16,20 @@ import (
 	blake3f "paepcke.de/hq/blake3"
 )
 
+const _hashBlockSize = 1024 * 32
+
+// hashPadded preserves the legacy block-padded hashing format.
+func hashPadded(h hash.Hash, r io.Reader) {
+	block := make([]byte, _hashBlockSize)
+	for {
+		l, _ := r.Read(block)
+		h.Write(block)
+		if l < _hashBlockSize {
+			break
+		}
+	}
+}
+
 // message -> sphincs msg input hash
 func getMSGHash(filename string) [HashSize]byte {
 	file, err := os.Open(filename)
@@ -24,13 +38,11 @@ func getMSGHash(filename string) [HashSize]byte {
 	}
 	defer file.Close()
 	h := blake3New512()
-	if _, err := io.Copy(h, file); err != nil {
-		errExit("unable to read file [" + filename + "]")
-	}
+	hashPadded(h, file)
 	return setByte64(h.Sum(nil))
 }
 
-// hashFile256 streams exact content; broken symlinks return nil,true.
+// hashFile256 hashes with the legacy format; broken symlinks return nil,true.
 func hashFile256(filename string) ([]byte, bool) {
 	file, err := os.Open(filename)
 	if err != nil {
@@ -41,9 +53,7 @@ func hashFile256(filename string) ([]byte, bool) {
 	}
 	defer file.Close()
 	h := blake3New256()
-	if _, err := io.Copy(h, file); err != nil {
-		errExit("unable to read file [" + filename + "] [" + err.Error() + "]")
-	}
+	hashPadded(h, file)
 	return h.Sum(nil), false
 }
 

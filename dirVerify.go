@@ -2,7 +2,6 @@ package hq
 
 import (
 	"errors"
-	"io"
 	"os"
 	"slices"
 	"sync"
@@ -95,7 +94,7 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 			for t := range chanFeed {
 				file, err := os.Open(t.filename)
 				if err != nil {
-					if t.hash == _symlinkBrokenHash || t.hash == _symlinkBrokenHashLegacy {
+					if t.hash == _symlinkBrokenHash {
 						f, err := os.Lstat(t.filename)
 						switch {
 						case err != nil: // is removed
@@ -119,11 +118,7 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 				}
 				chanFound <- t.filename
 				hash := blake3New256()
-				if _, err := io.Copy(hash, file); err != nil {
-					file.Close()
-					chanFail <- failed{filename: t.filename, reason: 0}
-					continue
-				}
+				hashPadded(hash, file)
 				file.Close()
 				h := hash.Sum(nil)
 				fHash := string(s2hex(h[:]))
