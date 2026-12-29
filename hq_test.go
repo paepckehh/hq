@@ -1,0 +1,795 @@
+package hq
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	hqblake3 "paepcke.de/hq/blake3"
+)
+
+func runHQHelper(t *testing.T, mode string, env ...string) (int, string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHQHelperProcess$")
+	cmd.Env = append(os.Environ(), "HQ_HELPER_MODE="+mode)
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			t.Fatalf("helper %s failed to run: %v", mode, err)
+		}
+		code = ee.ExitCode()
+	}
+	return code, string(out)
+}
+
+func TestHQHelperProcess(t *testing.T) {
+	mode := os.Getenv("HQ_HELPER_MODE")
+	if mode == "" {
+		return
+	}
+	switch mode {
+	case "pwd":
+		os.Args = []string{"hq", "pwd", os.Getenv("HQ_PWD_TARGET")}
+		id := &HQ{}
+		c := &Config{}
+		id.pwdTarget(c)
+	case "unlock-roundtrip":
+		id := &HQ{}
+		copy(id.ID.TAG[:], "012345678901234567890123456789")
+		id.IO.PRIVKEY[0] = 42
+		id.writeUnlockedKey()
+		id.readUnlockedKey()
+		if !id.IO.UnlockedKey || id.IO.PRIVKEY[0] != 42 {
+			os.Exit(2)
+		}
+		if !id.wipeUnlockedKey() {
+			os.Exit(3)
+		}
+		if _, err := os.Stat(getKeyStore() + ".unlocked/" + string(id.ID.TAG[:])); !errors.Is(err, os.ErrNotExist) {
+			os.Exit(4)
+		}
+		id.readUnlockedKey()
+		if id.IO.UnlockedKey {
+			os.Exit(5)
+		}
+	case "wipe-missing":
+		id := &HQ{}
+		copy(id.ID.TAG[:], "012345678901234567890123456789")
+		if !id.wipeUnlockedKey() {
+			os.Exit(2)
+		}
+	case "parse-sig-short":
+		id := &HQ{}
+		id.IO.FileName = os.Getenv("HQ_PATH")
+		c := &Config{}
+		id.parseSig(c)
+	case "parse-sig-short-hqx":
+		id := &HQ{}
+		id.genTag()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			os.Exit(2)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+			os.Exit(3)
+		}
+		key := append(append([]byte{}, id.ID.OWNER[:]...), []byte(base64.StdEncoding.EncodeToString(id.ID.KEY[:]))...)
+		if err := os.WriteFile(filepath.Join(home, ".hq", string(id.ID.TAG[:])), key, 0o600); err != nil {
+			os.Exit(4)
+		}
+		payload := []byte(base64.StdEncoding.EncodeToString([]byte("short")))
+		content := multiSliceAppendSEP([]byte(_sheBang), []byte("#HQX#POSIX="), id.ID.TAG[:], []byte("1234567890"), payload)
+		if err := os.WriteFile(os.Getenv("HQ_PATH"), content, 0o600); err != nil {
+			os.Exit(5)
+		}
+		h := &HQ{}
+		h.IO.FileName = os.Getenv("HQ_PATH")
+		c := &Config{}
+		h.parseSig(c)
+	case "parse-sig-renamed-hqs":
+		id := &HQ{}
+		id.genTag()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			os.Exit(2)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+			os.Exit(3)
+		}
+		key := append(append([]byte{}, id.ID.OWNER[:]...), []byte(base64.StdEncoding.EncodeToString(id.ID.KEY[:]))...)
+		if err := os.WriteFile(filepath.Join(home, ".hq", string(id.ID.TAG[:])), key, 0o600); err != nil {
+			os.Exit(4)
+		}
+		path := os.Getenv("HQ_PATH")
+		if err := os.WriteFile(path[:len(path)-4], []byte("target"), 0o600); err != nil {
+			os.Exit(5)
+		}
+		payload := []byte(base64.StdEncoding.EncodeToString(make([]byte, SignatureSize)))
+		content := multiSliceAppendSEP([]byte(_sheBang), []byte("#HQS#@@@@@@"), id.ID.TAG[:], []byte("1234567890"), payload)
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			os.Exit(6)
+		}
+		h := &HQ{}
+		h.IO.FileName = path
+		c := &Config{}
+		h.parseSig(c)
+	case "pwd-preset":
+		os.Args = []string{"hq"}
+		id := &HQ{}
+		c := &Config{PwdService: "abcde"}
+		id.pwdTarget(c)
+		if c.PwdService != "abcde" || id.IO.MSG == ([HashSize]byte{}) {
+			os.Exit(2)
+		}
+	case "get-rune":
+		_ = getRune()
+	case "gensig-signify-nofile":
+		id := &HQ{}
+		id.IO.Signify = true
+		id.genSig()
+	case "read-pubkey-short":
+		id := &HQ{}
+		id.readPublicKey("short")
+	case "dirsign-unreadable", "dirsign-map":
+		c := &Config{FileName: os.Getenv("HQ_DIR"), MapOnly: true, Silent: true}
+		if !c.DirSign() {
+			os.Exit(2)
+		}
+	default:
+		os.Exit(6)
+	}
+	os.Exit(0)
+}
+
+func TestGetMSGHashExactContent(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name    string
+		content []byte
+	}{
+		{"nonempty", []byte("abc")},
+		{"trailing-nul", []byte("abc\x00")},
+		{"empty", nil},
+	}
+	for _, tc := range cases {
+		path := filepath.Join(dir, tc.name)
+		if err := os.WriteFile(path, tc.content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := getMSGHash(path)
+		want := hqblake3.Sum512(tc.content)
+		if got != want {
+			t.Fatalf("%s: hash mismatch: got %x want %x", tc.name, got, want)
+		}
+	}
+	zeroPath := filepath.Join(dir, "nonempty")
+	nulPath := filepath.Join(dir, "trailing-nul")
+	if getMSGHash(zeroPath) == getMSGHash(nulPath) {
+		t.Fatal("trailing NUL bytes must change the message hash")
+	}
+}
+
+func TestMatchFileExt(t *testing.T) {
+	cases := []struct {
+		in     string
+		token  string
+		extLen int
+	}{
+		{"script.sh", "POSIX=", 3},
+		{"script.py", "PYTHON", 3},
+		{"script.js", "JS====", 3},
+		{"script.ps", "PWSH==", 3},
+		{"script.ps1", "PWSH==", 4},
+		{"script.lua", "LUA===", 4},
+		{"script.zsh", "ZSH===", 4},
+		{"script.fish", "FISH==", 5},
+		{"script.perl", "PERL==", 5},
+		{"script.bash", "BASH==", 5},
+		{"script.hack", "HACK==", 5},
+		{"script.java", "JAVA==", 5},
+		{"script.unknown", "", 0},
+		{"sh", "", 0},
+	}
+	for _, tc := range cases {
+		token, extLen := matchFileExt(tc.in)
+		if token != tc.token || extLen != tc.extLen {
+			t.Errorf("matchFileExt(%q) = (%q,%d), want (%q,%d)", tc.in, token, extLen, tc.token, tc.extLen)
+		}
+	}
+}
+
+func TestMatchShebangHackToken(t *testing.T) {
+	for _, in := range []string{"HACK==", "#!/usr/bin/hhvm"} {
+		s := matchShebang(in)
+		if s.token != "HACK==" {
+			t.Errorf("matchShebang(%q).token = %q, want %q", in, s.token, "HACK==")
+		}
+	}
+}
+
+func TestParseCmdDetectsGeneratedHeader(t *testing.T) {
+	cases := []struct {
+		name       string
+		header     string
+		wantAction string
+		wantExec   bool
+		wantRun    bool
+	}{
+		{"hqs", "#!/usr/bin/hq\n##HQS#", "verify", false, false},
+		{"hqx", "#!/usr/bin/hq\n##HQX#", "run", true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "payload")
+			if err := os.WriteFile(path, []byte(tc.header+"padding-padding-padding"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			oldArgs := os.Args
+			defer func() { os.Args = oldArgs }()
+			os.Args = []string{"hq", path}
+			c := &Config{}
+			c.parseCmd()
+			if c.Action != tc.wantAction || c.IsExec != tc.wantExec || c.RunExec != tc.wantRun {
+				t.Errorf("parseCmd header %s: action=%q isExec=%v runExec=%v, want action=%q isExec=%v runExec=%v",
+					tc.name, c.Action, c.IsExec, c.RunExec, tc.wantAction, tc.wantExec, tc.wantRun)
+			}
+		})
+	}
+}
+
+func TestParseCmdHQSignOnlySkipsShebangExec(t *testing.T) {
+	t.Setenv(_envHQSigOnly, "true")
+	path := filepath.Join(t.TempDir(), "script.sh")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho hi\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"hq", "sign", path}
+	c := &Config{}
+	c.parseCmd()
+	if c.Action != "sign" || c.Target != "file" || c.IsExec || c.TokenExec != "" {
+		t.Fatalf("HQ_SIG_ONLY: action=%q target=%q isExec=%v token=%q, want sign/file/false/empty",
+			c.Action, c.Target, c.IsExec, c.TokenExec)
+	}
+}
+
+func TestRunExecPlainArgCount(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "script.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s' \"$#\" > \"$HQ_TEST_OUT\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "args.txt")
+	t.Setenv("HQ_TEST_OUT", outPath)
+
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{nil, "0"},
+		{[]string{"a", ""}, "2"},
+	}
+	for _, tc := range cases {
+		oldArgs := os.Args
+		os.Args = append([]string{"hq", script}, tc.args...)
+		c := &Config{FileName: script, PlainTextScript: true}
+		ok := c.RunExecPlain()
+		os.Args = oldArgs
+		if !ok {
+			t.Fatalf("RunExecPlain failed for args %v", tc.args)
+		}
+		data, err := os.ReadFile(outPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != tc.want {
+			t.Fatalf("script got %s args, want %s (input %v)", data, tc.want, tc.args)
+		}
+	}
+}
+
+func TestPwdTargetLengthValidation(t *testing.T) {
+	cases := []struct {
+		name   string
+		target string
+		want   int
+	}{
+		{"too-short", "abcd", 1},
+		{"valid-min", "abcde", 0},
+		{"valid-max", strings.Repeat("a", 255), 0},
+		{"too-long", strings.Repeat("a", 256), 1},
+	}
+	for _, tc := range cases {
+		code, out := runHQHelper(t, "pwd", "HQ_PWD_TARGET="+tc.target)
+		if code != tc.want {
+			t.Errorf("%s: exit code %d, want %d (%s)", tc.name, code, tc.want, strings.TrimSpace(out))
+		}
+	}
+}
+
+func TestUnlockCacheRoundtrip(t *testing.T) {
+	home := t.TempDir()
+	code, out := runHQHelper(t, "unlock-roundtrip", "HOME="+home)
+	if code != 0 {
+		t.Fatalf("unlock roundtrip helper failed (exit %d): %s", code, out)
+	}
+	home2 := t.TempDir()
+	code, out = runHQHelper(t, "wipe-missing", "HOME="+home2)
+	if code != 0 {
+		t.Fatalf("wipe missing helper failed (exit %d): %s", code, out)
+	}
+}
+
+func TestParseSigMalformedInputExitsCleanly(t *testing.T) {
+	dir := t.TempDir()
+	shortPath := filepath.Join(dir, "short.hqs")
+	if err := os.WriteFile(shortPath, []byte("bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runHQHelper(t, "parse-sig-short", "HQ_PATH="+shortPath)
+	if code != 1 {
+		t.Fatalf("short signature: exit code %d, want 1 (output: %s)", code, out)
+	}
+	hqxPath := filepath.Join(dir, "short.hqx")
+	code, out = runHQHelper(t, "parse-sig-short-hqx", "HOME="+t.TempDir(), "HQ_PATH="+hqxPath)
+	if code != 1 {
+		t.Fatalf("short decoded hqx: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestReadPublicKeyShortFileExitsCleanly(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".hq", "short"), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runHQHelper(t, "read-pubkey-short", "HOME="+home)
+	if code != 1 {
+		t.Fatalf("short public key: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestDirSignMapOnlyHashesContentAndBrokenSymlink(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string][]byte{
+		"abc":   []byte("abc"),
+		"empty": nil,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("does-not-exist", filepath.Join(dir, "broken")); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{FileName: dir, MapOnly: true, Silent: true}
+	if !c.DirSign() {
+		t.Fatal("DirSign MapOnly failed")
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, ".hqMAP.*.zst"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("expected one map file, got %v (err %v)", matches, err)
+	}
+	raw := decompressReadFile(matches[0])
+	hashOf := func(name string) string {
+		key := []byte(filepath.Join(dir, name) + "\n")
+		idx := strings.Index(string(raw), string(key))
+		if idx < 0 {
+			t.Fatalf("record for %s not found in map: %q", name, raw)
+		}
+		start := idx + len(key)
+		if start+64 > len(raw) {
+			t.Fatalf("record too short for %s", name)
+		}
+		return string(raw[start : start+64])
+	}
+	wantABC := fmt.Sprintf("%x", hqblake3.Sum256([]byte("abc")))
+	if got := hashOf("abc"); got != wantABC {
+		t.Errorf("abc hash = %s, want %s", got, wantABC)
+	}
+	wantEmpty := fmt.Sprintf("%x", hqblake3.Sum256(nil))
+	if got := hashOf("empty"); got != wantEmpty {
+		t.Errorf("empty hash = %s, want %s", got, wantEmpty)
+	}
+	wantBroken := strings.Repeat("!", 64)
+	if got := hashOf("broken"); got != wantBroken {
+		t.Errorf("broken symlink hash = %s, want sentinel %s", got, wantBroken)
+	}
+}
+
+func TestDirSignUnreadableFileFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root; permission denied not enforced")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret")
+	if err := os.WriteFile(path, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(path, 0o600)
+	code, out := runHQHelper(t, "dirsign-unreadable", "HQ_DIR="+dir)
+	if code != 1 {
+		t.Fatalf("unreadable file in dir sign: exit code %d, want 1 (%s)", code, strings.TrimSpace(out))
+	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	old := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	func() {
+		defer func() { os.Stdout = old }()
+		fn()
+	}()
+	_ = w.Close()
+	data, _ := io.ReadAll(r)
+	_ = r.Close()
+	return string(data)
+}
+
+func TestVerifyMapErrorClassification(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	unreadable := filepath.Join(dir, "unreadable")
+	if err := os.WriteFile(unreadable, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unreadable, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(unreadable, 0o600)
+
+	hash := strings.Repeat("a", 64)
+	mapData := []byte(missing + "\n" + hash + "\n\n" + unreadable + "\n" + hash + "\n\n")
+	mapPath := filepath.Join(dir, "testmap")
+	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := NewHQ(&Config{})
+	id.IO.CPU = 1
+	id.IO.ColorUI = false
+	id.IO.DirName = dir
+	id.IO.FileName = mapPath + _extSignature
+
+	var filesFail uint64
+	stdout := captureStdout(t, func() {
+		_, filesFail, _ = verifyMap(id)
+	})
+	if filesFail != 2 {
+		t.Fatalf("expected 2 failed files, got %d (output: %s)", filesFail, stdout)
+	}
+	if !strings.Contains(stdout, _errFileNotExist) {
+		t.Errorf("missing file output does not classify FILE REMOVED: %s", stdout)
+	}
+	if os.Geteuid() != 0 && !strings.Contains(stdout, _errFilePermission) {
+		t.Errorf("unreadable file output does not classify permission error: %s", stdout)
+	}
+}
+func TestDirVerifyInvalidSignatureReturnsFalse(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := t.TempDir()
+
+	id := &HQ{}
+	id.genTag()
+	tag := id.ID.TAG
+	if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	key := append(append([]byte{}, id.ID.OWNER[:]...), []byte(base64.StdEncoding.EncodeToString(id.ID.KEY[:]))...)
+	if err := os.WriteFile(filepath.Join(home, ".hq", string(tag[:])), key, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ts := "1700000000"
+	mapName := ".hqMAP." + ts + "." + unix2RFC3339(ts) + _compressedFileExt
+	if err := os.WriteFile(filepath.Join(dir, mapName), compressZstd(nil, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sig := multiSliceAppendSEP(
+		[]byte(_sheBang),
+		[]byte("#HQS#@@@@@@"),
+		tag[:],
+		[]byte(ts),
+		[]byte(base64.StdEncoding.EncodeToString(make([]byte, SignatureSize))),
+	)
+	if err := os.WriteFile(filepath.Join(dir, mapName+_extSignature), sig, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{FileName: dir, Silent: true}
+	if c.DirVerify() {
+		t.Fatal("DirVerify returned true for an invalid signature")
+	}
+}
+
+func TestParseCmdPipeDoesNotOverrideExplicitTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.hqs")
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"hq", "verify", path}
+	c := &Config{IsPipe: true}
+	c.parseCmd()
+	if c.Action != "verify" || c.Target != "file" || c.FileName != path {
+		t.Fatalf("pipe overrode explicit target: action=%q target=%q file=%q", c.Action, c.Target, c.FileName)
+	}
+}
+
+func TestGetSigExplicitFileIgnoresPipe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sigfile")
+	if err := os.WriteFile(path, []byte("file-content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("pipe-content")); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Close()
+	oldStdin := os.Stdin
+	os.Stdin = r
+	defer func() {
+		os.Stdin = oldStdin
+		_ = r.Close()
+	}()
+	id := &HQ{}
+	id.IO.FileName = path
+	c := &Config{IsPipe: true}
+	if got := string(id.getSig(c)); got != "file-content" {
+		t.Fatalf("getSig read %q instead of explicit file", got)
+	}
+}
+
+func TestReportValidFlagDoesNotLeak(t *testing.T) {
+	id := &HQ{}
+	id.IO.ReportID = true
+	id.IO.ReportTime = false
+	id.IO.ColorUI = false
+	id.ID.OWNER = pad("owner")
+	copy(id.ID.TAG[:], "TAG-0000-0000-0000-0000000000")
+	id.IO.ReportValid = true
+	_ = captureStdout(t, func() { id.report() })
+	id.IO.ReportValid = false
+	out := captureStdout(t, func() { id.report() })
+	if strings.Contains(out, _valid) {
+		t.Fatalf("stale CONFIRMED marker leaked into failed report: %q", out)
+	}
+}
+
+func TestUnixTimestampsUseUTC(t *testing.T) {
+	if got := unix2RFC3339("1700000000"); got != "2023-11-14T22.13.20Z" {
+		t.Errorf("unix2RFC3339 = %q, want UTC RFC3339 form", got)
+	}
+	if got := unix2RFC850("1700000000"); got != "Tuesday, 14-Nov-23 22:13:20 UTC" {
+		t.Errorf("unix2RFC850 = %q, want UTC RFC850 form", got)
+	}
+}
+
+func TestRecursiveFileListSkipsTopLevelMapsForExplicitPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "data"), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mapName := ".hqMAP.1700000000." + unix2RFC3339("1700000000") + _compressedFileExt
+	if err := os.WriteFile(filepath.Join(dir, mapName), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list := recursiveFileList(dir, 1)
+	for _, name := range list {
+		if filepath.Base(name) == mapName {
+			t.Fatalf("top-level map file included for explicit path: %v", list)
+		}
+	}
+}
+
+func TestDirSignExplicitPathSkipsAndCleansOldMaps(t *testing.T) {
+	dir := t.TempDir()
+	oldMapName := ".hqMAP.1700000000." + unix2RFC3339("1700000000") + _compressedFileExt
+	oldMap := filepath.Join(dir, oldMapName)
+	if err := os.WriteFile(oldMap, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(oldMap, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(oldMap, 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "data"), []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runHQHelper(t, "dirsign-map", "HQ_DIR="+dir)
+	if code != 0 {
+		t.Fatalf("DirSign failed with pre-existing old map (exit %d): %s", code, strings.TrimSpace(out))
+	}
+	if _, err := os.Stat(oldMap); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old map was not cleaned: %v", err)
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, ".hqMAP.*.zst"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("expected one new map, got %v (err %v)", matches, err)
+	}
+	raw := decompressReadFile(matches[0])
+	if strings.Contains(string(raw), oldMapName) {
+		t.Fatalf("new map contains old map record: %q", raw)
+	}
+}
+
+func TestIsPipeClosedStdin(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	oldStdin := os.Stdin
+	os.Stdin = f
+	defer func() { os.Stdin = oldStdin }()
+	if isPipe() {
+		t.Fatal("closed stdin must not be classified as a pipe")
+	}
+}
+
+func TestVerifyMapBrokenSymlinkHandling(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "broken")
+	if err := os.Symlink("missing-target", link); err != nil {
+		t.Fatal(err)
+	}
+	mapPath := filepath.Join(dir, "map1")
+	mapData := []byte(link + "\n" + strings.Repeat("!", 64) + "\n\n")
+	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := NewHQ(&Config{})
+	id.IO.CPU = 1
+	id.IO.ColorUI = false
+	id.IO.DirName = dir
+	id.IO.FileName = mapPath + _extSignature
+	var fail uint64
+	out := captureStdout(t, func() {
+		_, fail, _ = verifyMap(id)
+	})
+	if fail != 0 {
+		t.Fatalf("broken symlink with sentinel should verify cleanly, got fail=%d: %s", fail, out)
+	}
+
+	dir2 := t.TempDir()
+	emptyReplaced := filepath.Join(dir2, "empty")
+	if err := os.Symlink("missing-target", emptyReplaced); err != nil {
+		t.Fatal(err)
+	}
+	emptyHash := fmt.Sprintf("%x", hqblake3.Sum256(nil))
+	mapPath2 := filepath.Join(dir2, "map2")
+	mapData2 := []byte(emptyReplaced + "\n" + emptyHash + "\n\n")
+	if err := os.WriteFile(mapPath2, compressZstd(mapData2, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id2 := NewHQ(&Config{})
+	id2.IO.CPU = 1
+	id2.IO.ColorUI = false
+	id2.IO.DirName = dir2
+	id2.IO.FileName = mapPath2 + _extSignature
+	fail = 0
+	out = captureStdout(t, func() {
+		_, fail, _ = verifyMap(id2)
+	})
+	if fail != 1 || !strings.Contains(out, _errFileNotExist) {
+		t.Fatalf("empty file replaced by broken symlink must fail as missing, got fail=%d: %s", fail, out)
+	}
+}
+
+func TestParseSigRequiresHqsSuffix(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "orig.sig")
+	code, out := runHQHelper(t, "parse-sig-renamed-hqs", "HOME="+t.TempDir(), "HQ_PATH="+path)
+	if code != 1 {
+		t.Fatalf("renamed HQS signature: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestGenSigSignifyWithoutFileName(t *testing.T) {
+	code, out := runHQHelper(t, "gensig-signify-nofile")
+	if code != 0 {
+		t.Fatalf("genSig with Signify enabled and no file failed (exit %d): %s", code, out)
+	}
+}
+
+func TestDirSignCodeReviewConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 20; i++ {
+		name := filepath.Join(dir, fmt.Sprintf("file%d.go", i))
+		src := fmt.Sprintf("package main\n\nfunc f%d() int { return %d }\n", i, i)
+		if err := os.WriteFile(name, []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &Config{FileName: dir, MapOnly: true, CodeReview: true, Silent: true}
+	if !c.DirSign() {
+		t.Fatal("DirSign code review failed")
+	}
+}
+
+func TestCubeUnlockBenchConfig(t *testing.T) {
+	id := &HQ{}
+	if d := cubeUnlockBench(id); d <= 0 {
+		t.Fatalf("cubeUnlockBench returned %v", d)
+	}
+}
+
+func TestVerifyMapColorConcurrent(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "a")
+	if err := os.WriteFile(file, []byte("abc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hash := fmt.Sprintf("%x", hqblake3.Sum256([]byte("abc")))
+	mapPath := filepath.Join(dir, "mapc")
+	mapData := []byte(file + "\n" + hash + "\n\n")
+	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := NewHQ(&Config{})
+	id.IO.CPU = 1
+	id.IO.ColorUI = true
+	id.IO.DirName = dir
+	id.IO.FileName = mapPath + _extSignature
+	_ = captureStdout(t, func() {
+		_, _, _ = verifyMap(id)
+	})
+}
+
+func TestGetRuneNonTTYExitsCleanly(t *testing.T) {
+	code, out := runHQHelper(t, "get-rune")
+	if code != 1 {
+		t.Fatalf("getRune on non-tty stdin: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestPwdTargetUsesPresetService(t *testing.T) {
+	code, out := runHQHelper(t, "pwd-preset")
+	if code != 0 {
+		t.Fatalf("pwdTarget with preset service failed (exit %d): %s", code, out)
+	}
+}
+
+func TestRunExecUsesTempDir(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	outPath := filepath.Join(tmp, "script-path.txt")
+	t.Setenv("HQ_TEST_OUT", outPath)
+	script := []byte("#!/bin/sh\nprintf '%s' \"$0\" > \"$HQ_TEST_OUT\"\n")
+	id := &HQ{IO: IO{TokenExec: "POSIX=", SCRIPT: compressZstd(script, 1)}}
+	if !id.runExec() {
+		t.Fatal("runExec failed")
+	}
+	path, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(path), tmp+string(os.PathSeparator)) {
+		t.Fatalf("runExec temp script path %q is not under TMPDIR %q", path, tmp)
+	}
+}

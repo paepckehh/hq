@@ -3,6 +3,7 @@ package cubetoken
 // import
 import (
 	"crypto/sha256"
+	sha30 "crypto/sha3"
 	"crypto/sha512"
 	"hash"
 
@@ -84,13 +85,13 @@ func sha3E(message, kmac []byte, size int) []byte {
 	data = append(data, message...)
 	switch size {
 	case 224:
-		t := sha3f.Sum224(data)
+		t := sha30.Sum224(data)
 		return t[:]
 	case 256:
-		t := sha3f.Sum256(data)
+		t := sha30.Sum256(data)
 		return t[:]
 	case 512:
-		t := sha3f.Sum512(data)
+		t := sha30.Sum512(data)
 		return t[:]
 	}
 	panic("HASH ERROR [Sha3]")

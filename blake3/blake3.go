@@ -196,17 +196,17 @@ func copyChain(in *chainVector, icol int, out *chainVector, ocol int) {
 	type p = unsafe.Pointer
 	type a = *uint32
 
-	i := p(u(p(in)) + u(icol*4))
-	o := p(u(p(out)) + u(ocol*4))
+	i := unsafe.Add(p(in), (icol * 4))
+	o := unsafe.Add(p(out), (ocol * 4))
 
-	*a(p(u(o) + 0*32)) = *a(p(u(i) + 0*32))
-	*a(p(u(o) + 1*32)) = *a(p(u(i) + 1*32))
-	*a(p(u(o) + 2*32)) = *a(p(u(i) + 2*32))
-	*a(p(u(o) + 3*32)) = *a(p(u(i) + 3*32))
-	*a(p(u(o) + 4*32)) = *a(p(u(i) + 4*32))
-	*a(p(u(o) + 5*32)) = *a(p(u(i) + 5*32))
-	*a(p(u(o) + 6*32)) = *a(p(u(i) + 6*32))
-	*a(p(u(o) + 7*32)) = *a(p(u(i) + 7*32))
+	*a(unsafe.Add(o, 0*32)) = *a(unsafe.Add(i, 0*32))
+	*a(unsafe.Add(o, 1*32)) = *a(unsafe.Add(i, 1*32))
+	*a(unsafe.Add(o, 2*32)) = *a(unsafe.Add(i, 2*32))
+	*a(unsafe.Add(o, 3*32)) = *a(unsafe.Add(i, 3*32))
+	*a(unsafe.Add(o, 4*32)) = *a(unsafe.Add(i, 4*32))
+	*a(unsafe.Add(o, 5*32)) = *a(unsafe.Add(i, 5*32))
+	*a(unsafe.Add(o, 6*32)) = *a(unsafe.Add(i, 6*32))
+	*a(unsafe.Add(o, 7*32)) = *a(unsafe.Add(i, 7*32))
 }
 
 func readChain(in *chainVector, col int, out *[8]uint32) {
@@ -214,16 +214,16 @@ func readChain(in *chainVector, col int, out *[8]uint32) {
 	type p = unsafe.Pointer
 	type a = *uint32
 
-	i := p(u(p(in)) + u(col*4))
+	i := unsafe.Add(p(in), (col * 4))
 
-	out[0] = *a(p(u(i) + 0*32))
-	out[1] = *a(p(u(i) + 1*32))
-	out[2] = *a(p(u(i) + 2*32))
-	out[3] = *a(p(u(i) + 3*32))
-	out[4] = *a(p(u(i) + 4*32))
-	out[5] = *a(p(u(i) + 5*32))
-	out[6] = *a(p(u(i) + 6*32))
-	out[7] = *a(p(u(i) + 7*32))
+	out[0] = *a(unsafe.Add(i, 0*32))
+	out[1] = *a(unsafe.Add(i, 1*32))
+	out[2] = *a(unsafe.Add(i, 2*32))
+	out[3] = *a(unsafe.Add(i, 3*32))
+	out[4] = *a(unsafe.Add(i, 4*32))
+	out[5] = *a(unsafe.Add(i, 5*32))
+	out[6] = *a(unsafe.Add(i, 6*32))
+	out[7] = *a(unsafe.Add(i, 7*32))
 }
 
 func writeChain(in *[8]uint32, out *chainVector, col int) {
@@ -231,16 +231,16 @@ func writeChain(in *[8]uint32, out *chainVector, col int) {
 	type p = unsafe.Pointer
 	type a = *uint32
 
-	o := p(u(p(out)) + u(col*4))
+	o := unsafe.Add(p(out), (col * 4))
 
-	*a(p(u(o) + 0*32)) = in[0]
-	*a(p(u(o) + 1*32)) = in[1]
-	*a(p(u(o) + 2*32)) = in[2]
-	*a(p(u(o) + 3*32)) = in[3]
-	*a(p(u(o) + 4*32)) = in[4]
-	*a(p(u(o) + 5*32)) = in[5]
-	*a(p(u(o) + 6*32)) = in[6]
-	*a(p(u(o) + 7*32)) = in[7]
+	*a(unsafe.Add(o, 0*32)) = in[0]
+	*a(unsafe.Add(o, 1*32)) = in[1]
+	*a(unsafe.Add(o, 2*32)) = in[2]
+	*a(unsafe.Add(o, 3*32)) = in[3]
+	*a(unsafe.Add(o, 4*32)) = in[4]
+	*a(unsafe.Add(o, 5*32)) = in[5]
+	*a(unsafe.Add(o, 6*32)) = in[6]
+	*a(unsafe.Add(o, 7*32)) = in[7]
 }
 
 //

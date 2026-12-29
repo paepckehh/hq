@@ -1,10 +1,14 @@
 package cubetoken
 
+import "sync"
+
 // generate ...
 func generate(c *Config) SeedToken {
 	// spinup display engine
+	var display sync.WaitGroup
 	display.Add(1)
-	go startDisplayEngine(c)
+	displayChan := make(chan []byte, 15)
+	startDisplayEngine(c, displayChan, &display)
 
 	// define layer internal function array structure
 	var (

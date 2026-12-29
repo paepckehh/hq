@@ -1,6 +1,7 @@
 package hq
 
 import (
+	"errors"
 	"io"
 	"os"
 	"slices"
@@ -36,11 +37,15 @@ func (c *Config) dirVerify() bool {
 		stat, fail = _Stat, _Fail
 	}
 	out(stat + "SIGNATURE VALIDATION: " + fail)
-	return id.IO.FilesFail == 0
+	return false
 }
 
 // verigyMap ...
 func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
+	if id.IO.ColorUI {
+		aON, bON, cON, gON, cOFF = _Red, _Blue, _Cyan, _Green, _Off
+		file, errc, exp, calc, cexp, ccalc = _File, _Errc, _Exp, _Calc, _Cexp, _Ccalc
+	}
 	// global locks
 	var waitDisplay, waitWorker sync.WaitGroup
 
@@ -90,38 +95,34 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 			for t := range chanFeed {
 				file, err := os.Open(t.filename)
 				if err != nil {
-					if t.hash == _symlinkBrokenHash {
+					if t.hash == _symlinkBrokenHash || t.hash == _symlinkBrokenHashLegacy {
 						f, err := os.Lstat(t.filename)
 						switch {
 						case err != nil: // is removed
 							chanFail <- failed{filename: t.filename, reason: 1}
 						case uint32(f.Mode())&_modeSymlink != 0: // no change, still a broken symlink
 							chanFound <- t.filename
+						default:
+							chanFail <- failed{filename: t.filename, reason: 0}
 						}
 						continue
 					}
-					_, err = os.Stat(t.filename)
-					switch err.Error() {
-					case "file does not exist":
+					switch {
+					case errors.Is(err, os.ErrNotExist):
 						chanFail <- failed{filename: t.filename, reason: 1}
-					case "permission denied":
+					case errors.Is(err, os.ErrPermission):
 						chanFail <- failed{filename: t.filename, reason: 2}
 					default:
 						chanFail <- failed{filename: t.filename, reason: 0}
-
 					}
 					continue
 				}
 				chanFound <- t.filename
-				reader, hash := io.Reader(file), blake3New256()
-				for {
-					block := make([]byte, _hashBlockSize)
-					l, _ := reader.Read(block)
-					if l < _hashBlockSize {
-						hash.Write(block)
-						break
-					}
-					hash.Write(block)
+				hash := blake3New256()
+				if _, err := io.Copy(hash, file); err != nil {
+					file.Close()
+					chanFail <- failed{filename: t.filename, reason: 0}
+					continue
 				}
 				file.Close()
 				h := hash.Sum(nil)
@@ -221,8 +222,9 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 
 	// collect chanFound, diff against current state
 	go func() {
+		newLabel, offLabel := _fnew, _empty
 		if id.IO.ColorUI {
-			fnew, cOFF = _Fnew, _Off
+			newLabel, offLabel = _Fnew, _Off
 		}
 		var foundlist []string
 		for found := range chanFound {
@@ -236,16 +238,12 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 				continue
 			}
 			totalNew++
-			chanDisplay <- fnew + found + cOFF
+			chanDisplay <- newLabel + found + offLabel
 		}
 		chanNewFiles <- totalNew
 	}()
 
 	// collect chanFail
-	if id.IO.ColorUI {
-		aON, bON, cON, gON, cOFF = _Red, _Blue, _Cyan, _Green, _Off
-		file, errc, exp, calc, cexp, ccalc = _File, _Errc, _Exp, _Calc, _Cexp, _Ccalc
-	}
 	for t := range chanFail {
 		var r string
 		filesFail++

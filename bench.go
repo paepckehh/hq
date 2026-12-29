@@ -81,6 +81,7 @@ func cubeUnlockBench(id *HQ) time.Duration {
 			Progress:     true,
 			ForceNoColor: _forceNoColor,
 			Memlimit:     _memlimit,
+			Parallel:     _parallel,
 			Layer:        _layer,
 			One:          id.IO.HashPassONE,
 			Two:          id.IO.HashPassTWO,

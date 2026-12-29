@@ -71,7 +71,7 @@ func unix2RFC3339(in string) string {
 	if err != nil {
 		errExit("TSS time stamp corrupted - parse error")
 	}
-	return strings.ReplaceAll(time.Unix(ts, 0).Format(time.RFC3339), ":", ".")
+	return strings.ReplaceAll(time.Unix(ts, 0).UTC().Format(time.RFC3339), ":", ".")
 }
 
 func unix2RFC850(in string) string {
@@ -79,7 +79,7 @@ func unix2RFC850(in string) string {
 	if err != nil {
 		errExit("TSS time stamp corrupted - parse error")
 	}
-	return time.Unix(ts, 0).Format(time.RFC850)
+	return time.Unix(ts, 0).UTC().Format(time.RFC850)
 }
 
 type shebang struct {
@@ -99,7 +99,7 @@ func matchShebang(in string) shebang {
 	case "LUA===", "#!/usr/bin/lua", "#!lua", "#!/usr/bin/env lua", "lua", ".lua":
 		return shebang{"LUA===", _lua, ".lua", "lua lang"}
 	case "HACK==", "#!/usr/bin/hhvm", "#!hhvm", "#!/usr/bin/env hhvm", "hack", ".hack":
-		return shebang{"LUA===", _hhvm, ".hhvm", "hack lang"}
+		return shebang{"HACK==", _hhvm, ".hhvm", "hack lang"}
 	case "PERL==", "#!/usr/bin/perl", "#!perl", "#!/usr/bin/env perl", "perl", ".perl":
 		return shebang{"PERL==", _perl, ".perl", "perl lang"}
 	case "PYTHON", "#!/usr/bin/python", "#!python", "#!/usr/bin/env python", "python", ".py":
@@ -115,39 +115,31 @@ func matchShebang(in string) shebang {
 }
 
 func matchFileExt(in string) (string, int) {
-	l := len(in)
 	switch {
-	case l > 3:
-		switch in[l-3:] {
-		case ".sh":
-			return "POSIX=", 3
-		case ".py":
-			return "PYTHON", 3
-		case ".js":
-			return "JS====", 3
-		case ".ps", ".ps1":
-			return "PWSH==", 3
-		}
-	case l > 4:
-		switch in[l-4:] {
-		case ".lua":
-			return "LUA===", 4
-		case ".zsh":
-			return "ZSH===", 4
-		}
-	case l > 5:
-		switch in[l-5:] {
-		case ".fish":
-			return "FISH==", 5
-		case ".perl":
-			return "PERL==", 5
-		case ".bash":
-			return "BASH==", 5
-		case ".hack":
-			return "HACK==", 5
-		case ".java":
-			return "JAVA==", 5
-		}
+	case strings.HasSuffix(in, ".sh"):
+		return "POSIX=", 3
+	case strings.HasSuffix(in, ".py"):
+		return "PYTHON", 3
+	case strings.HasSuffix(in, ".js"):
+		return "JS====", 3
+	case strings.HasSuffix(in, ".ps1"):
+		return "PWSH==", 4
+	case strings.HasSuffix(in, ".ps"):
+		return "PWSH==", 3
+	case strings.HasSuffix(in, ".lua"):
+		return "LUA===", 4
+	case strings.HasSuffix(in, ".zsh"):
+		return "ZSH===", 4
+	case strings.HasSuffix(in, ".fish"):
+		return "FISH==", 5
+	case strings.HasSuffix(in, ".perl"):
+		return "PERL==", 5
+	case strings.HasSuffix(in, ".bash"):
+		return "BASH==", 5
+	case strings.HasSuffix(in, ".hack"):
+		return "HACK==", 5
+	case strings.HasSuffix(in, ".java"):
+		return "JAVA==", 5
 	}
 	return "", 0
 }

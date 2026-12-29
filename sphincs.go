@@ -68,7 +68,7 @@ func (id *HQ) genSig() {
 	}
 	id.IO.MSG = blake3fix(msg)
 	id.IO.SIG = sphincs.Sign(id.IO.PRIVKEY, id.IO.MSG)
-	if id.IO.Signify {
+	if id.IO.Signify && (id.IO.SIGNIFYMSG != nil || id.IO.FileName != "") {
 		seed := setLast40(hashWrap512(id.IO.PRIVKEY[_signifyOffset:]))
 		s := signify.NewMessage()
 		var c strings.Builder

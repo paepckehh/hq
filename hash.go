@@ -4,6 +4,7 @@ package hq
 // import
 import (
 	"crypto/sha256"
+	sha30 "crypto/sha3"
 	"crypto/sha512"
 	"hash"
 	"io"
@@ -11,36 +12,39 @@ import (
 
 	// waiting for upstream fix for hash.Hash interface
 	// blake3f "github.com/zeebo/blake3"
-	sha3f "golang.org/x/crypto/sha3"
+
 	blake3f "paepcke.de/hq/blake3"
 )
 
-// const
-const (
-	_hashBlockSize = 1024 * 32
-)
-
 // message -> sphincs msg input hash
-// this way we can sign extream large messages really fast, with minimal memory use, even on embedded systems
 func getMSGHash(filename string) [HashSize]byte {
 	file, err := os.Open(filename)
 	if err != nil {
 		errExit("unable to read file [" + filename + "]")
 	}
-	reader := io.Reader(file)
+	defer file.Close()
 	h := blake3New512()
-	var l int
-	for {
-		block := make([]byte, _hashBlockSize)
-		l, _ = reader.Read(block)
-		if l < _hashBlockSize {
-			h.Write(block)
-			break
-		}
-		h.Write(block)
+	if _, err := io.Copy(h, file); err != nil {
+		errExit("unable to read file [" + filename + "]")
 	}
-	file.Close()
 	return setByte64(h.Sum(nil))
+}
+
+// hashFile256 streams exact content; broken symlinks return nil,true.
+func hashFile256(filename string) ([]byte, bool) {
+	file, err := os.Open(filename)
+	if err != nil {
+		if isBrokenSymlink(filename) {
+			return nil, true
+		}
+		errExit("unable to read file [" + filename + "] [" + err.Error() + "]")
+	}
+	defer file.Close()
+	h := blake3New256()
+	if _, err := io.Copy(h, file); err != nil {
+		errExit("unable to read file [" + filename + "] [" + err.Error() + "]")
+	}
+	return h.Sum(nil), false
 }
 
 // blake3New256 wrapper
@@ -60,19 +64,19 @@ func blake3fix(in []byte) [HashSize]byte {
 
 // sha3fix fixed [64]byte return
 func sha3fix(in []byte) [HashSize]byte {
-	return sha3f.Sum512(in)
+	return sha30.Sum512(in)
 }
 
 // generic simple sha512/sha3-512 sandwich wrap
 func hashWrap512(in []byte) [HashSize]byte {
 	h := sha512.Sum512(in)
-	return sha3f.Sum512(h[:])
+	return sha30.Sum512(h[:])
 }
 
 // generic simple sha512/sha3-256 sandwich wrap slice
 func hashWrap256S(in []byte) []byte {
 	h := sha512.Sum512(in)
-	hsum := sha3f.Sum256(h[:])
+	hsum := sha30.Sum256(h[:])
 	return hsum[:]
 }
 
@@ -114,13 +118,13 @@ func sha3E(message, kmac []byte, size int) []byte {
 	data = append(data, message...)
 	switch size {
 	case 224:
-		t := sha3f.Sum224(data)
+		t := sha30.Sum224(data)
 		return t[:]
 	case 256:
-		t := sha3f.Sum256(data)
+		t := sha30.Sum256(data)
 		return t[:]
 	case 512:
-		t := sha3f.Sum512(data)
+		t := sha30.Sum512(data)
 		return t[:]
 	}
 	panic("HASH ERROR [Sha3]")
