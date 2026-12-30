@@ -2,7 +2,7 @@
 package version
 
 var (
-	Version   = "v0.1.62"
+	Version   = "v0.1.63"
 	Commit    = "GITCOMMIT"
 	BuildDate = "BUILDDATE"
 )
