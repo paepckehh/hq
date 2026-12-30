@@ -1,6 +1,7 @@
 package hq
 
 import (
+	"errors"
 	"io"
 	"io/fs"
 	"math/bits"
@@ -38,15 +39,19 @@ func outPlain(msg string) {
 
 // getRune ...
 func getRune() byte {
-	if oldState, err := term.MakeRaw(0); err != nil {
-		panic(err)
-	} else {
-		//nolint:all - there is no alternative/reporting if this fails
-		defer term.Restore(0, oldState)
+	oldState, err := term.MakeRaw(0)
+	if err != nil {
+		errExit("unable to read terminal input [" + err.Error() + "]")
 	}
+	defer term.Restore(0, oldState)
 	var buf [1]byte
-	if n, err := syscall.Read(0, buf[:]); n == 0 || err != nil {
-		panic(err)
+	n, err := syscall.Read(0, buf[:])
+	if err != nil || n == 0 {
+		_ = term.Restore(0, oldState)
+		if err != nil {
+			errExit("unable to read terminal input [" + err.Error() + "]")
+		}
+		errExit("unable to read terminal input [closed]")
 	}
 	return buf[0]
 }
@@ -115,20 +120,19 @@ func readPassword(name string, masked bool) string {
 //
 
 // getArgs ...
-func getArgs() [10]string {
-	var param [10]string
-	l := len(os.Args)
-	if l > 2 {
-		offset := 2
-		action := os.Args[1]
-		if action == "r" || action == "run" {
-			offset++
-		}
-		for i := offset; i < l; i++ {
-			param[i-offset] = os.Args[i]
-		}
+func getArgs() []string {
+	if len(os.Args) <= 2 {
+		return nil
 	}
-	return param
+	offset := 2
+	action := os.Args[1]
+	if action == "r" || action == "run" {
+		offset++
+	}
+	if offset >= len(os.Args) {
+		return nil
+	}
+	return os.Args[offset:]
 }
 
 // isEnv ...
@@ -141,7 +145,10 @@ func isEnv(in string) bool {
 
 // isPipe ...
 func isPipe() bool {
-	out, _ := os.Stdin.Stat()
+	out, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
 	return out.Mode()&os.ModeCharDevice == 0
 }
 
@@ -167,6 +174,15 @@ func isDir(filename string) bool {
 	return uint32(fi.Mode())&_modeDir != 0
 }
 
+// isBrokenSymlink reports a symlink whose target does not exist.
+func isBrokenSymlink(filename string) bool {
+	if _, err := os.Stat(filename); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	fi, err := os.Lstat(filename)
+	return err == nil && uint32(fi.Mode())&_modeSymlink != 0
+}
+
 // isReadable ...
 func isReadable(filename string) bool {
 	f, err := os.Open(filename)
@@ -188,8 +204,20 @@ func readFileErrExit(filename string) (data []byte) {
 
 // writeFileErrExit writes a file and flushes via f.Sync cache to phys disk
 func writeFileErrExit(filename string, data []byte, filemode fs.FileMode) {
-	if err := os.WriteFile(filename, data, filemode); err != nil {
-		errExit("unable to write file [" + filename + "]" + "[" + err.Error() + "]")
+	writeErr := os.WriteFile(filename, data, filemode)
+	if errors.Is(writeErr, os.ErrPermission) {
+		if fi, serr := os.Stat(filename); serr == nil && fi.Mode().IsRegular() {
+			mode := fi.Mode().Perm()
+			if cerr := os.Chmod(filename, mode|0o200); cerr == nil {
+				writeErr = os.WriteFile(filename, data, filemode)
+				if rerr := os.Chmod(filename, mode); rerr != nil && writeErr == nil {
+					writeErr = rerr
+				}
+			}
+		}
+	}
+	if writeErr != nil {
+		errExit("unable to write file [" + filename + "]" + "[" + writeErr.Error() + "]")
 	}
 	f, err := os.Open(filename)
 	if err != nil {
@@ -219,7 +247,7 @@ func recursiveFileList(path string, worker int) []string {
 		switch {
 		case uint32(item.Type())&_modeDir != 0:
 			fastWalk(name, chanNames, worker)
-		case len(name) > 39 && name[:6] == ".hqMAP":
+		case isMapFile(item.Name()):
 			continue
 		default:
 			chanNames <- name
@@ -233,10 +261,7 @@ func recursiveFileList(path string, worker int) []string {
 func walk(path string, chanNames chan string) {
 	list, err := os.ReadDir(path)
 	if err != nil {
-		if path != "" {
-			errOut("unable to read directory [" + path + "] [" + err.Error() + "]")
-		}
-		return
+		errExit("unable to read directory [" + path + "] [" + err.Error() + "]")
 	}
 	for _, item := range list {
 		name := path + "/" + item.Name()

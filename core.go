@@ -5,9 +5,11 @@ package hq
 import (
 	"encoding/base32"
 	"encoding/base64"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 
 	"paepcke.de/codereview"
@@ -21,15 +23,19 @@ const (
 	_empty             = ""
 	_space             = " "
 	_signifyPubExt     = ".signify.pub"
+	_signifySeedExt    = ".signify.seed"
 )
 
 // var
 var (
-	cr = codereview.NewConfigBatch()
+	cr   = codereview.NewConfigBatch()
+	crMu sync.Mutex
 )
 
 // codeReviewHash ...
 func codeReviewHash(filename string) (bool, []byte) {
+	crMu.Lock()
+	defer crMu.Unlock()
 	cr.Path = filename
 	r := cr.ParseFile()
 	return r.Found, r.Result
@@ -56,6 +62,7 @@ func (id *HQ) passEntry(reason string) {
 		if _allowUnlockViaEnv {
 			return
 		}
+		id.IO.UnlockedKey = false
 		errOut("unlocked key found, but function disable via build-time security policy, [enter credentials]")
 	}
 	if !id.IO.PwdEnv {
@@ -142,6 +149,7 @@ func getOwnerEnv() string {
 
 // writeSig ...
 func (id *HQ) writeSig() {
+	sourceName := id.IO.FileName
 	ext, prefix := _extSignature, []byte("#HQS#@@@@@@")
 	sig := id.IO.SIG[:]
 	if id.IO.IsExec {
@@ -160,8 +168,8 @@ func (id *HQ) writeSig() {
 		errExit("unable to write signature :" + id.IO.FileName + ext)
 	}
 	if id.IO.SIGNIFYFILE != nil {
-		if err := os.WriteFile(id.IO.FileName+_extSignify, id.IO.SIGNIFYFILE, 0o770); err != nil {
-			errExit("unable to write signify sig :" + id.IO.FileName + _extSignify)
+		if err := os.WriteFile(sourceName+_extSignify, id.IO.SIGNIFYFILE, 0o770); err != nil {
+			errExit("unable to write signify sig :" + sourceName + _extSignify)
 		}
 	}
 }
@@ -170,6 +178,9 @@ func (id *HQ) writeSig() {
 func (id *HQ) parseSig(c *Config) {
 	var err error
 	filesig := id.getSig(c)
+	if len(filesig) < 70 {
+		errExit("defective .hqs/.hqx file or pipe container")
+	}
 	switch string(filesig[16:19]) {
 	case "HQS":
 	case "HQX":
@@ -187,18 +198,27 @@ func (id *HQ) parseSig(c *Config) {
 	if filesig, err = base64.StdEncoding.DecodeString(string(filesig[69 : len(filesig)-1])); err != nil {
 		errExit("signature base64 decode error")
 	}
+	if len(filesig) < SignatureSize {
+		errExit("defective .hqs/.hqx file or pipe container")
+	}
 	copy(id.IO.SIG[:], filesig)
 	switch {
 	case id.IO.IsExec:
-		id.IO.SCRIPT = filesig[41000:]
+		id.IO.SCRIPT = filesig[SignatureSize:]
 	default:
-		id.IO.MSG = getMSGHash(id.IO.FileName[:len(id.IO.FileName)-4])
+		if len(filesig) != SignatureSize {
+			errExit("defective .hqs/.hqx file or pipe container")
+		}
+		if !strings.HasSuffix(id.IO.FileName, _extSignature) {
+			errExit("defective .hqs file name")
+		}
+		id.IO.MSG = getMSGHash(id.IO.FileName[:len(id.IO.FileName)-len(_extSignature)])
 	}
 }
 
 // getSig ...
 func (id *HQ) getSig(c *Config) []byte {
-	if c.IsPipe {
+	if c.IsPipe && id.IO.FileName == _pipe {
 		return []byte(getPipe())
 	}
 	return readFileErrExit(id.IO.FileName)
@@ -227,38 +247,62 @@ func (id *HQ) writePublicKey() {
 // writeUnlockedKey ...
 func (id *HQ) writeUnlockedKey() {
 	keystore := getKeyStore()
-	if err := os.MkdirAll(keystore[:len(keystore)-1], 0o700); err != nil {
-		errExit("unable to create" + keystore)
+	if err := os.MkdirAll(keystore+".unlocked", 0o700); err != nil {
+		errExit("unable to create" + keystore + ".unlocked")
 	}
 	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
 	writeFileErrExit(filename, []byte(base64.StdEncoding.EncodeToString(id.IO.PRIVKEY[:])), 0o400)
+	writeFileErrExit(filename+_signifySeedExt, []byte(base64.StdEncoding.EncodeToString(id.IO.SIGNIFYSEED[:])), 0o400)
+}
+
+// removeUnlockedKey ...
+func (id *HQ) removeUnlockedKey() bool {
+	keystore := getKeyStore()
+	base := keystore + ".unlocked/" + string(id.ID.TAG[:])
+	for _, filename := range []string{base, base + _signifySeedExt} {
+		if _, err := os.Stat(filename); err == nil {
+			var blind [1452]byte
+			for i := range blind {
+				blind[i] = '0' // simply zero-out, assume non-permanent, non-journaled,  memory-backend storage backend [eg. tmpfs]
+			}
+			if err := os.Chmod(filename, 0o600); err != nil {
+				errOut("Unlocked key removal failed!")
+				return false
+			}
+			writeFileErrExit(filename, blind[:], 0o600)
+			if err := os.Remove(filename); err != nil {
+				errOut("Unlocked key removal failed!")
+				return false
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			errOut("Unlocked key removal failed!")
+			return false
+		}
+	}
+	id.readUnlockedKey()
+	if id.IO.UnlockedKey {
+		errOut("Unlocked key removal failed!")
+		return false
+	}
+	return true
 }
 
 // wipeUnlockedKey ...
 func (id *HQ) wipeUnlockedKey() bool {
-	keystore := getKeyStore()
-	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
-	var blind [1452]byte
-	for i := range blind {
-		blind[i] = '0' // simply zero-out, assume non-permanent, non-journaled,  memory-backend storage backend [eg. tmpfs]
+	if !id.removeUnlockedKey() {
+		return false
 	}
-	writeFileErrExit(filename, blind[:], 0o600)
-	os.Remove(filename)
-	id.readUnlockedKey()
-	if !id.IO.UnlockedKey {
-		if id.IO.ColorUI {
-			lock = _Lock
-		}
-		out(lock)
-		return true
+	if id.IO.ColorUI {
+		lock = _Lock
 	}
-	errOut("Unlocked key removal failed!")
-	return false
+	out(lock)
+	return true
 }
 
 // readUnlockedKey ...
 func (id *HQ) readUnlockedKey() {
 	id.IO.UnlockedKey = false
+	clear(id.IO.SIGNIFYSEED[:])
 	keystore := getKeyStore()
 	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
 	key, err := os.ReadFile(filename)
@@ -270,7 +314,29 @@ func (id *HQ) readUnlockedKey() {
 		errOut("unable to decode unlocked key [" + filename + "]")
 		return
 	}
-	copy(id.IO.PRIVKEY[:], []byte(s))
+	if len(s) != PrivateKeySize {
+		errOut("invalid unlocked key length [" + filename + "]")
+		return
+	}
+	seedFilename := filename + _signifySeedExt
+	seedRaw, err := os.ReadFile(seedFilename)
+	switch {
+	case err == nil:
+		seed, err := base64.StdEncoding.DecodeString(string(seedRaw))
+		if err != nil || len(seed) != len(id.IO.SIGNIFYSEED) {
+			errOut("invalid unlocked signify seed [" + seedFilename + "]")
+			return
+		}
+		copy(id.IO.SIGNIFYSEED[:], seed)
+	case errors.Is(err, os.ErrNotExist):
+		if id.IO.Signify {
+			return
+		}
+	default:
+		errOut("unable to read unlocked signify seed [" + seedFilename + "]")
+		return
+	}
+	copy(id.IO.PRIVKEY[:], s)
 	id.IO.UnlockedKey = true
 }
 
@@ -291,9 +357,15 @@ func (id *HQ) readPublicKey(nametag string) {
 		nametag = nametag[len(nametag)-30:]
 	}
 	key = readFileErrExit(keystore + nametag)
+	if len(key) < 64 {
+		errExit("key file is truncated or defect [" + keystore + nametag + "]")
+	}
 	copy(id.ID.OWNER[:], key)
 	if k, err = base64.StdEncoding.DecodeString(string(key[64:])); err != nil {
 		errExit("unable to decode key, base64 key part is defect" + keystore + string(id.ID.TAG[:]))
+	}
+	if len(k) != PublicKeySize {
+		errExit("key file is truncated or defect [" + keystore + nametag + "]")
 	}
 	copy(id.ID.KEY[:], k)
 	id.genTag()
@@ -302,6 +374,10 @@ func (id *HQ) readPublicKey(nametag string) {
 			errExit("key integrity problem, tag checksum missmatch")
 		}
 	}
+}
+
+func isMapFile(name string) bool {
+	return len(name) > 39 && strings.HasPrefix(name, ".hqMAP")
 }
 
 // getMap
@@ -315,7 +391,7 @@ func (c *Config) getMap() string {
 	}
 	for _, entry := range dir {
 		name = entry.Name()
-		if len(name) == 42 {
+		if len(name) == 42 && 7+offset <= len(name) {
 			if name[:7+offset] == term && name[38:] == _compressedFileExt && !entry.IsDir() {
 				curr = name
 			}
@@ -334,17 +410,16 @@ func (c *Config) getMap() string {
 
 // pwdTarget
 func (id *HQ) pwdTarget(c *Config) {
-	if len(os.Args) > 2 {
+	if c.PwdService == "" && len(os.Args) > 2 {
 		c.PwdService = os.Args[2]
+	}
+	if c.PwdService != "" {
 		l := len(c.PwdService)
-		if l != 0 {
-			if l > 4 || l < 256 {
-				id.IO.MSG = hashWrap512([]byte(c.PwdService))
-				return
-			}
-			errExit("The pwd and lpwd option need to specify an <target> must be more than 4 & less than 256 characters!")
+		if l > 4 && l < 256 {
+			id.IO.MSG = hashWrap512([]byte(c.PwdService))
 			return
 		}
+		errExit("The pwd and lpwd option need to specify an <target> must be more than 4 & less than 256 characters!")
 	}
 	errExit("The pwd and lpwd option need to specify an <target> to generate an password, example:: hq pwd gmail.com")
 }
@@ -353,10 +428,13 @@ func (id *HQ) pwdTarget(c *Config) {
 func cleanMapFiles(path string) {
 	list := readDir(path)
 	for _, filename := range list {
+		if filename.IsDir() {
+			continue
+		}
 		name := filename.Name()
 		switch {
 		case name[0] != '.':
-			return // fail early, fail cheap [its a sorted list]
+			continue
 		case name[1] != 'h':
 			continue
 		case len(name) < 39:

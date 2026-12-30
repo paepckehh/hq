@@ -1,7 +1,6 @@
 package hq
 
 import (
-	"io"
 	"os"
 	"strconv"
 	"sync"
@@ -80,37 +79,29 @@ func (c *Config) dirSign() bool {
 				var chash []byte
 				var code bool
 				for t := range chanFeed {
-					file, _ := os.Open(t)
-					reader, hash := io.Reader(file), blake3New256()
-					for {
-						block := make([]byte, _hashBlockSize)
-						l, _ := reader.Read(block)
-						if l < _hashBlockSize {
-							hash.Write(block)
-							break
+					h, broken := hashFile256(t)
+					if broken {
+						chanOut <- obj{
+							filename: append([]byte(t), sepone...),
+							hash:     append([]byte(_symlinkBrokenHash), septwo...),
+							code:     false,
 						}
-						hash.Write(block)
+						continue
 					}
-					file.Close()
-					h := hash.Sum(nil)
 					code, chash = codeReviewHash(t)
-					switch code {
-					case true:
-						if chash == nil {
-							continue
-						}
+					if code && len(chash) > 0 {
 						chanOut <- obj{
 							filename: append([]byte(t), sepone...),
 							hash:     append(s2hex(h[:]), sepone...),
 							chash:    append(chash, septwo...),
 							code:     true,
 						}
-					case false:
-						chanOut <- obj{
-							filename: append([]byte(t), sepone...),
-							hash:     append(s2hex(h[:]), septwo...),
-							code:     false,
-						}
+						continue
+					}
+					chanOut <- obj{
+						filename: append([]byte(t), sepone...),
+						hash:     append(s2hex(h[:]), septwo...),
+						code:     false,
 					}
 				}
 				waitWorkerDone.Done()
@@ -120,19 +111,14 @@ func (c *Config) dirSign() bool {
 		for i := 0; i < id.IO.CPU; i++ {
 			go func() {
 				for t := range chanFeed {
-					file, _ := os.Open(t)
-					reader, hash := io.Reader(file), blake3New256()
-					for {
-						block := make([]byte, _hashBlockSize)
-						l, _ := reader.Read(block)
-						if l < _hashBlockSize {
-							hash.Write(block)
-							break
+					h, broken := hashFile256(t)
+					if broken {
+						chanOut <- obj{
+							filename: append([]byte(t), sepone...),
+							hash:     append([]byte(_symlinkBrokenHash), septwo...),
 						}
-						hash.Write(block)
+						continue
 					}
-					file.Close()
-					h := hash.Sum(nil)
 					chanOut <- obj{
 						filename: append([]byte(t), sepone...),
 						hash:     append(s2hex(h[:]), septwo...),
@@ -158,7 +144,7 @@ func (c *Config) dirSign() bool {
 				chanFeed <- name // profile symbolic links - but do not [recursive] follow
 			case inodeType&_modeDir != 0:
 				walk(name, chanFeed)
-			case id.IO.MapClean && len(name) > 39 && name[:6] == ".hqMAP":
+			case id.IO.MapClean && isMapFile(item.Name()):
 				continue
 			default:
 				chanFeed <- name

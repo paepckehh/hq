@@ -21,10 +21,9 @@ func (id *HQ) runExec() bool {
 		if err != nil {
 			errExit("unable to open file [" + id.IO.FileName + "] [" + err.Error() + "]")
 		}
-		f.Close()
 	default:
 		script := string(decompressZstd(id.IO.SCRIPT))
-		f, err = os.CreateTemp("/var/tmp", "scratchpad")
+		f, err = os.CreateTemp(os.TempDir(), "scratchpad")
 		if err != nil {
 			errExit("unable to create shell temp scratch file")
 		}
@@ -34,8 +33,8 @@ func (id *HQ) runExec() bool {
 		defer os.Remove(f.Name())
 	}
 	f.Close()
-	p := getArgs()
-	cmd := exec.Command(s.interp, f.Name(), p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9])
+	args := append([]string{f.Name()}, getArgs()...)
+	cmd := exec.Command(s.interp, args...)
 	cmd.Env = os.Environ()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

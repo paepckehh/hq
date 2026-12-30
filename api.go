@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"paepcke.de/signify"
 	"paepcke.de/sphincs"
 )
 
@@ -43,39 +44,40 @@ type ID struct {
 
 // IO exchange
 type IO struct {
-	HashPassONE     [HashSize]byte       // hashed password token
-	HashPassTWO     [HashSize]byte       // hashed password token
-	MSG             [HashSize]byte       // message[hash] to [sign|verify]
-	MSGRAW          []byte               // pointer to raw message
-	SCRIPT          []byte               // compressed and base64 encoded exec
-	TokenExec       string               // magic token to determine exec type for execution
-	ScriptExtL      int                  // lengh of extension name
-	DirName         string               // Report DirName
-	FileName        string               // Report FileName
-	FilesTotal      uint64               // total number of files
-	FilesFail       uint64               // total number of files with hash|checksum errors
-	FilesNew        uint64               // total number of files with hash|checksum errors
-	Signify         bool                 // enable optional OpenBSD signify signatures
-	PlainTextScript bool                 // Plain Text Posix script interp mode
-	MapClean        bool                 // true if we need to wipe old maps
-	Silent          bool                 // silent mode for benchmarking
-	UnlockedKey     bool                 // true if /.hq/.unlocked key was found
-	IsExec          bool                 // true if exec mode
-	ReportID        bool                 // Report Status [summary]
-	ReportTime      bool                 // Report Status [summary]
-	ReportValid     bool                 // Report Status [summary]
-	ColorUI         bool                 // enable CLI ColorUI
-	SetMe           bool                 // Set Me Key Symbolic Link
-	PwdEnv          bool                 // true if pass creds from env
-	CPU             int                  // number of CPU cores
-	Start           time.Time            // Time Stamp Start Action
-	End             time.Time            // Time Stamp End Action
-	TSS             string               // POSIX TS (nanoseconds since 01/01/1970 00:00 UTC)
-	SIG             [SignatureSize]byte  // RAW SPHINCS-256 signature
-	PRIVKEY         [PrivateKeySize]byte // RAW SPHINCS-256 private key
-	SIGNIFYMSG      []byte               // Encoded OpenBSD Signify Message
-	SIGNIFYPUB      []byte               // Encoded OpenBSD Signify PublicKey
-	SIGNIFYFILE     []byte               // Encoded OpenBSD Signify Signature
+	HashPassONE     [HashSize]byte              // hashed password token
+	HashPassTWO     [HashSize]byte              // hashed password token
+	MSG             [HashSize]byte              // message[hash] to [sign|verify]
+	MSGRAW          []byte                      // pointer to raw message
+	SCRIPT          []byte                      // compressed and base64 encoded exec
+	TokenExec       string                      // magic token to determine exec type for execution
+	ScriptExtL      int                         // lengh of extension name
+	DirName         string                      // Report DirName
+	FileName        string                      // Report FileName
+	FilesTotal      uint64                      // total number of files
+	FilesFail       uint64                      // total number of files with hash|checksum errors
+	FilesNew        uint64                      // total number of files with hash|checksum errors
+	Signify         bool                        // enable optional OpenBSD signify signatures
+	PlainTextScript bool                        // Plain Text Posix script interp mode
+	MapClean        bool                        // true if we need to wipe old maps
+	Silent          bool                        // silent mode for benchmarking
+	UnlockedKey     bool                        // true if /.hq/.unlocked key was found
+	IsExec          bool                        // true if exec mode
+	ReportID        bool                        // Report Status [summary]
+	ReportTime      bool                        // Report Status [summary]
+	ReportValid     bool                        // Report Status [summary]
+	ColorUI         bool                        // enable CLI ColorUI
+	SetMe           bool                        // Set Me Key Symbolic Link
+	PwdEnv          bool                        // true if pass creds from env
+	CPU             int                         // number of CPU cores
+	Start           time.Time                   // Time Stamp Start Action
+	End             time.Time                   // Time Stamp End Action
+	TSS             string                      // POSIX TS (nanoseconds since 01/01/1970 00:00 UTC)
+	SIG             [SignatureSize]byte         // RAW SPHINCS-256 signature
+	PRIVKEY         [PrivateKeySize]byte        // RAW SPHINCS-256 private key
+	SIGNIFYMSG      []byte                      // Encoded OpenBSD Signify Message
+	SIGNIFYPUB      []byte                      // Encoded OpenBSD Signify PublicKey
+	SIGNIFYFILE     []byte                      // Encoded OpenBSD Signify Signature
+	SIGNIFYSEED     [signify.SeedTokenSize]byte // Derived seed for optional signify keys
 }
 
 // Config ...
@@ -113,6 +115,7 @@ func NewHQ(c *Config) *HQ {
 			ReportID:    true,
 			ReportValid: false,
 			ReportTime:  true,
+			Silent:      c.Silent,
 			CPU:         runtime.NumCPU(),
 			Signify:     c.Signify,
 		},
@@ -265,7 +268,7 @@ func (c *Config) Unlock() bool {
 	case id.validateKey():
 		id.report()
 		return true
-	case !id.wipeUnlockedKey():
+	case !id.removeUnlockedKey():
 		errExit("unable to [write|delete] key to ~/hq/.unlocked")
 	}
 	id.IO.Start = time.Now()

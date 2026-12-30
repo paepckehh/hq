@@ -73,7 +73,7 @@ func (c *Config) parseCmd() {
 			c.Action = "run"
 			c.IsExec = true
 			c.RunExec = true
-			if c.IsPipe {
+			if c.IsPipe && cmdargs == 2 {
 				c.FileName = _pipe
 				return
 			}
@@ -84,7 +84,7 @@ func (c *Config) parseCmd() {
 			c.CodeReview = true
 		case "verify", "v":
 			c.Action = "verify"
-			if c.IsPipe {
+			if c.IsPipe && cmdargs == 2 {
 				c.Target = "exec"
 				c.FileName = _pipe
 				return
@@ -176,7 +176,7 @@ func (c *Config) parseCmd() {
 				return
 			default:
 			}
-			if head[:13] == "#!/usr/bin/hqx" {
+			if head[:13] == "#!/usr/bin/hq" {
 				switch head[14:20] {
 				case "##HQX#":
 					c.Action = "run"
@@ -210,6 +210,11 @@ func (c *Config) parseCmd() {
 				if l < 3 || l > 10 {
 					errExit("please sepcify at least 3, max 10 digits")
 				}
+				for _, digit := range os.Args[3] {
+					if digit < '0' || digit > '9' {
+						errExit("please sepcify digits only [min 3, max 10] , example 1634981329")
+					}
+				}
 				if _, err := strconv.Atoi(os.Args[3]); err != nil {
 					errExit("please sepcify digits only [min 3, max 10] , example 1634981329")
 				}
@@ -225,6 +230,7 @@ func (c *Config) parseCmd() {
 			if err != nil {
 				errExit("unable to read file [" + c.FileName + "]")
 			}
+			defer file.Close()
 			if _, ok := syscall.Getenv(_envHQSigOnly); !ok {
 				c.TokenExec, c.ScriptExtL = matchFileExt(c.FileName)
 				if c.TokenExec != "" {
@@ -232,17 +238,17 @@ func (c *Config) parseCmd() {
 					c.IsExec = true
 					return
 				}
-			}
-			headslice := make([]byte, 24)
-			_, _ = file.Read(headslice)
-			head := string(headslice)
-			switch head[:9] {
-			case "#!/bin/sh":
-				c.TokenExec = "POSIX="
-				c.Target = "exec"
-				c.IsExec = true
-				return
-			default:
+				headslice := make([]byte, 24)
+				_, _ = file.Read(headslice)
+				head := string(headslice)
+				switch head[:9] {
+				case "#!/bin/sh":
+					c.TokenExec = "POSIX="
+					c.Target = "exec"
+					c.IsExec = true
+					return
+				default:
+				}
 			}
 		case 'v':
 			if l > 4 {

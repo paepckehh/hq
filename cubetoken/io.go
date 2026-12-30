@@ -15,35 +15,25 @@ func outSlice(msg []byte) {
 	os.Stdout.Write(msg)
 }
 
-// global display engine
-var displayChan, display = make(chan []byte, 15), sync.WaitGroup{}
-
-// startDisplayEngine, a non-blocking conditional background output handler
-func startDisplayEngine(c *Config) {
-	if c.Progress {
-		if getColorUI(c) {
-			go func() {
-				outSlice([]byte(_blue))
-				for b := range displayChan {
-					outSlice(b)
-				}
-				outSlice([]byte(_off))
-				display.Done()
-			}()
+// startDisplayEngine drains ch and prints progress when enabled.
+func startDisplayEngine(c *Config, ch <-chan []byte, wg *sync.WaitGroup) {
+	go func() {
+		defer wg.Done()
+		if !c.Progress {
+			for range ch {
+			}
 			return
 		}
-		go func() {
+		if getColorUI(c) {
 			outSlice([]byte(_blue))
-			for b := range displayChan {
-				outSlice(b)
-			}
+		}
+		for b := range ch {
+			outSlice(b)
+		}
+		if getColorUI(c) {
 			outSlice([]byte(_off))
-			display.Done()
-		}()
-		return
-
-	}
-	display.Done()
+		}
+	}()
 }
 
 //

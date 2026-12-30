@@ -13,7 +13,7 @@ import (
 
 var (
 	// dynamic build time linker config
-	_semver    = "0.0.0"
+	_semver    = "v0.1.48"
 	_commit    = "GITCOMMIT"
 	_builddate = "BUILDDATE"
 )
@@ -137,6 +137,7 @@ func (id *HQ) reportDir() {
 	if id.IO.Silent {
 		return
 	}
+	add = _empty
 	if id.IO.ReportValid {
 		add = _valid
 		if id.IO.ColorUI {
@@ -174,6 +175,7 @@ func (id *HQ) report() {
 		owner, tag, signifyid, total, ts, file = _Owner, _Tag, _Signifyid, _Total, _Ts, _File
 		defer outPlain(cOFF)
 	}
+	add = _empty
 	if id.IO.ReportValid {
 		add = _valid
 		if id.IO.ColorUI {
