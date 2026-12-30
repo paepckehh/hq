@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+  <title id="title">hq: hash-based identity, signatures, and tamper-evident storage in pure Go</title>
+  <desc id="desc">A split hero: the hq wordmark, study-project tagline, and feature chips on the left, a glowing three-layer hash cube with nine KDF nodes on the right.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="0.55" stop-color="#eef2ff"/>
+      <stop offset="1" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="0.55" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0891b2"/>
+    </linearGradient>
+    <linearGradient id="cube" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="#06b6d4" stop-opacity="0.05"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1.2" cy="1.2" r="1" fill="#2563eb" opacity="0.08"/>
+    </pattern>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="418" rx="28" fill="url(#bg)" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="1" y="1" width="1198" height="418" rx="28" fill="url(#dots)"/>
+  <circle cx="950" cy="205" r="190" fill="url(#glow)"/>
+
+  <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
+    <rect x="64" y="52" width="322" height="30" rx="15" fill="#ffffff" stroke="#cbd5e1"/>
+    <circle cx="82" cy="67" r="4" fill="#22c55e"/>
+    <text x="96" y="72" fill="#475569" font-size="12" font-weight="700" letter-spacing="2.2">HASH-BASED · PURE GO</text>
+
+    <text x="62" y="176" fill="url(#word)" font-size="116" font-weight="800" letter-spacing="-5">hq</text>
+    <text x="66" y="218" fill="#1e293b" font-size="24" font-weight="600">Hash-based identity. Long-term proof.</text>
+    <text x="66" y="248" fill="#475569" font-size="18">No new math. Just hashes, layers, and time.</text>
+
+    <g font-size="13" font-weight="700">
+      <rect x="66" y="278" width="104" height="32" rx="16" fill="#ffffff" stroke="#c7d2fe"/>
+      <text x="84" y="299" fill="#4338ca">SPHINCS+</text>
+      <rect x="180" y="278" width="116" height="32" rx="16" fill="#ffffff" stroke="#bae6fd"/>
+      <text x="198" y="299" fill="#0369a1">BLAKE3-512</text>
+      <rect x="306" y="278" width="112" height="32" rx="16" fill="#ffffff" stroke="#bbf7d0"/>
+      <text x="324" y="299" fill="#15803d">HASH CUBE</text>
+      <rect x="428" y="278" width="102" height="32" rx="16" fill="#ffffff" stroke="#fde68a"/>
+      <text x="446" y="299" fill="#a16207">&gt;25 YEARS</text>
+    </g>
+
+    <text x="66" y="350" fill="#64748b" font-size="14" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">go install paepcke.de/hq/cmd/hq@latest</text>
+    <line x1="66" y1="364" x2="530" y2="364" stroke="#cbd5e1" stroke-width="1"/>
+  </g>
+
+  <g fill="url(#face)" stroke="url(#cube)" stroke-linejoin="round">
+    <path d="M950 66 L1072 136 L950 206 L828 136 Z" stroke-width="2.4"/>
+    <path d="M950 128 L1072 198 L950 268 L828 198 Z" stroke-width="2" opacity="0.78"/>
+    <path d="M950 190 L1072 260 L950 330 L828 260 Z" stroke-width="1.8" opacity="0.58"/>
+  </g>
+
+  <g fill="none" stroke="url(#cube)" stroke-linecap="round">
+    <path d="M950 66 L950 190 M1072 136 L1072 260 M950 206 L950 330 M828 136 L828 260" stroke-width="1.8" opacity="0.55"/>
+    <path d="M828 136 L1072 136 M828 198 L1072 198 M828 260 L1072 260" stroke-width="1" opacity="0.28"/>
+    <path d="M950 136 L950 260" stroke-width="1.4" opacity="0.45"/>
+  </g>
+
+  <g fill="url(#cube)">
+    <circle cx="828" cy="136" r="7"/><circle cx="950" cy="136" r="9"/><circle cx="1072" cy="136" r="7"/>
+    <circle cx="828" cy="198" r="6" opacity="0.82"/><circle cx="950" cy="198" r="8" opacity="0.9"/><circle cx="1072" cy="198" r="6" opacity="0.82"/>
+    <circle cx="828" cy="260" r="5" opacity="0.62"/><circle cx="950" cy="260" r="7" opacity="0.72"/><circle cx="1072" cy="260" r="5" opacity="0.62"/>
+  </g>
+
+  <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="700" fill="#64748b">
+    <text x="812" y="139" text-anchor="end">SHA-2</text>
+    <text x="812" y="201" text-anchor="end">BLAKE3</text>
+    <text x="812" y="263" text-anchor="end">Argon2</text>
+    <text x="1088" y="139">SHA-3</text>
+    <text x="1088" y="201">scrypt</text>
+    <text x="1088" y="263">PBKDF2</text>
+  </g>
+
+  <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
+    <rect x="748" y="28" width="404" height="34" rx="17" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="950" y="50" text-anchor="middle" fill="#334155" font-size="12" font-weight="700" letter-spacing="1.4">9 KDF NODES · N LAYERS · 128 MB MEMORY</text>
+    <text x="950" y="378" text-anchor="middle" fill="#475569" font-size="12" font-weight="700" letter-spacing="1.6">MEMORY-HARD · ROUND-HARD · POST-QUANTUM</text>
+  </g>
+</svg>

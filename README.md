@@ -9,6 +9,12 @@
 
 <div align="center">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.svg">
+  <img src="docs/hero-light.svg" alt="hq: hash-based identity, signatures, and tamper-evident storage in pure Go" width="100%">
+</picture>
+
 # hq
 
 **Hash-based identity, signatures, and tamper-evident storage.**
@@ -30,6 +36,12 @@ Pure Go. Minimal dependencies. Post-quantum assumptions without new math.
 </p>
 
 `go install paepcke.de/hq/cmd/hq@latest`
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/established-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/established-light.svg">
+  <img src="docs/established-light.svg" alt="hq: established in 2022, 4+ years and 42 tagged releases of continuous development" width="100%">
+</picture>
 
 <p align="center">
   <a href="#-why"><kbd>Why</kbd></a> ·
