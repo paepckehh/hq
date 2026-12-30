@@ -203,6 +203,9 @@ func (id *HQ) parseSig(c *Config) {
 	case id.IO.IsExec:
 		id.IO.SCRIPT = filesig[SignatureSize:]
 	default:
+		if len(filesig) != SignatureSize {
+			errExit("defective .hqs/.hqx file or pipe container")
+		}
 		if !strings.HasSuffix(id.IO.FileName, _extSignature) {
 			errExit("defective .hqs file name")
 		}
@@ -296,7 +299,11 @@ func (id *HQ) readUnlockedKey() {
 		errOut("unable to decode unlocked key [" + filename + "]")
 		return
 	}
-	copy(id.IO.PRIVKEY[:], []byte(s))
+	if len(s) != PrivateKeySize {
+		errOut("invalid unlocked key length [" + filename + "]")
+		return
+	}
+	copy(id.IO.PRIVKEY[:], s)
 	id.IO.UnlockedKey = true
 }
 
@@ -323,6 +330,9 @@ func (id *HQ) readPublicKey(nametag string) {
 	copy(id.ID.OWNER[:], key)
 	if k, err = base64.StdEncoding.DecodeString(string(key[64:])); err != nil {
 		errExit("unable to decode key, base64 key part is defect" + keystore + string(id.ID.TAG[:]))
+	}
+	if len(k) != PublicKeySize {
+		errExit("key file is truncated or defect [" + keystore + nametag + "]")
 	}
 	copy(id.ID.KEY[:], k)
 	id.genTag()
@@ -367,7 +377,7 @@ func (c *Config) getMap() string {
 
 // pwdTarget
 func (id *HQ) pwdTarget(c *Config) {
-	if len(os.Args) > 2 {
+	if c.PwdService == "" && len(os.Args) > 2 {
 		c.PwdService = os.Args[2]
 	}
 	if c.PwdService != "" {
@@ -388,7 +398,7 @@ func cleanMapFiles(path string) {
 		name := filename.Name()
 		switch {
 		case name[0] != '.':
-			return // fail early, fail cheap [its a sorted list]
+			continue
 		case name[1] != 'h':
 			continue
 		case len(name) < 39:

@@ -249,10 +249,7 @@ func recursiveFileList(path string, worker int) []string {
 func walk(path string, chanNames chan string) {
 	list, err := os.ReadDir(path)
 	if err != nil {
-		if path != "" {
-			errOut("unable to read directory [" + path + "] [" + err.Error() + "]")
-		}
-		return
+		errExit("unable to read directory [" + path + "] [" + err.Error() + "]")
 	}
 	for _, item := range list {
 		name := path + "/" + item.Name()

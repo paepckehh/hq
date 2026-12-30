@@ -37,15 +37,23 @@ func (c *Config) cryptoVerify() bool {
 	}
 	signifyState := fail + _space
 	sig := strings.Split(string(id.IO.SIGNIFYPUB), _linefeedS)
-	if sig[1] == _testVectorSignify {
+	signifyKey := ""
+	if len(sig) > 1 {
+		signifyKey = sig[1]
+	}
+	signifyOK := signifyKey == _testVectorSignify
+	if signifyOK {
 		signifyState = valid + _space
 	}
 	ok, tag := false, fail+_space
 	if string(id.ID.TAG[:]) == _testVectorTag {
 		ok, tag = true, valid+_space
 	}
+	if !signifyOK {
+		ok = false
+	}
 	out(yON + "HQ Name TAG     : " + tag + bON + _testVectorTag + cOFF)
-	out(yON + "SignifyPubKey   : " + signifyState + bON + sig[1] + cOFF)
+	out(yON + "SignifyPubKey   : " + signifyState + bON + signifyKey + cOFF)
 	out("\nTEST VECTOR: [s]ign & [v]erify message via hq sphincs and legacy signify signatures!")
 	id.IO.TSS = strconv.FormatInt(id.IO.Start.Unix(), 10)
 	id.IO.MSG = hashWrap512([]byte(_testVectorMessage))

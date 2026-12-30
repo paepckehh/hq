@@ -140,11 +140,56 @@ func TestHQHelperProcess(t *testing.T) {
 	case "read-pubkey-short":
 		id := &HQ{}
 		id.readPublicKey("short")
-	case "dirsign-unreadable", "dirsign-map":
+	case "dirsign-unreadable", "dirsign-map", "dirsign-unreadable-dir":
 		c := &Config{FileName: os.Getenv("HQ_DIR"), MapOnly: true, Silent: true}
 		if !c.DirSign() {
 			os.Exit(2)
 		}
+	case "parse-sig-extra-hqs":
+		id := &HQ{}
+		id.genTag()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			os.Exit(2)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+			os.Exit(3)
+		}
+		key := append(append([]byte{}, id.ID.OWNER[:]...), []byte(base64.StdEncoding.EncodeToString(id.ID.KEY[:]))...)
+		if err := os.WriteFile(filepath.Join(home, ".hq", string(id.ID.TAG[:])), key, 0o600); err != nil {
+			os.Exit(4)
+		}
+		path := os.Getenv("HQ_PATH")
+		if err := os.WriteFile(strings.TrimSuffix(path, _extSignature), []byte("target"), 0o600); err != nil {
+			os.Exit(5)
+		}
+		payload := []byte(base64.StdEncoding.EncodeToString(make([]byte, SignatureSize+8)))
+		content := multiSliceAppendSEP([]byte(_sheBang), []byte("#HQS#@@@@@@"), id.ID.TAG[:], []byte("1234567890"), payload)
+		if err := os.WriteFile(path, content, 0o600); err != nil {
+			os.Exit(6)
+		}
+		h := &HQ{}
+		h.IO.FileName = path
+		c := &Config{}
+		h.parseSig(c)
+	case "read-pubkey-badlen":
+		id := &HQ{}
+		id.ID.OWNER = pad("owner1")
+		id.ID.KEY[0] = 7
+		id.genTag()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			os.Exit(2)
+		}
+		if err := os.MkdirAll(filepath.Join(home, ".hq"), 0o700); err != nil {
+			os.Exit(3)
+		}
+		key := append(append([]byte{}, id.ID.OWNER[:]...), []byte(base64.StdEncoding.EncodeToString(id.ID.KEY[:1]))...)
+		if err := os.WriteFile(filepath.Join(home, ".hq", string(id.ID.TAG[:])), key, 0o600); err != nil {
+			os.Exit(4)
+		}
+		h := &HQ{}
+		h.readPublicKey(string(id.ID.TAG[:]))
 	default:
 		os.Exit(6)
 	}
@@ -764,6 +809,157 @@ func TestRunExecUsesTempDir(t *testing.T) {
 	}
 	if !strings.HasPrefix(string(path), tmp+string(os.PathSeparator)) {
 		t.Fatalf("runExec temp script path %q is not under TMPDIR %q", path, tmp)
+	}
+}
+
+func TestCleanMapFilesSkipsEntriesSortedBeforeDot(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "!keep"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldName := ".hqMAP.1700000000." + unix2RFC3339("1700000000") + _compressedFileExt
+	old := filepath.Join(dir, oldName)
+	if err := os.WriteFile(old, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cleanMapFiles(dir)
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old map not cleaned when a non-dot entry sorts before it: %v", err)
+	}
+}
+
+func TestDirSignCodeReviewFallsBackWhenHashUnavailable(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad.sh")
+	if err := os.WriteFile(bad, []byte("if then fi (("), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{FileName: dir, MapOnly: true, CodeReview: true, Silent: true}
+	if !c.DirSign() {
+		t.Fatal("DirSign code review failed")
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, ".hqMAP.*.zst"))
+	if err != nil || len(matches) != 1 {
+		t.Fatalf("expected one map file, got %v (err %v)", matches, err)
+	}
+	raw := string(decompressReadFile(matches[0]))
+	h, broken := hashFile256(bad)
+	if broken {
+		t.Fatal("unexpected broken symlink result")
+	}
+	want := bad + "\n" + string(s2hex(h)) + "\n\n"
+	if !strings.Contains(raw, want) {
+		t.Fatalf("bad.sh record missing from code-review map: %q", raw)
+	}
+}
+
+func TestVerifyMapUnreadableFileNotCountedNew(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root; permission denied not enforced")
+	}
+	dir := t.TempDir()
+	unreadable := filepath.Join(dir, "unreadable")
+	if err := os.WriteFile(unreadable, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unreadable, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(unreadable, 0o600)
+	mapData := []byte(unreadable + "\n" + strings.Repeat("a", 64) + "\n\n")
+	mapPath := filepath.Join(dir, ".hqMAP.1700000000."+unix2RFC3339("1700000000")+_compressedFileExt)
+	if err := os.WriteFile(mapPath, compressZstd(mapData, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := NewHQ(&Config{})
+	id.IO.CPU = 1
+	id.IO.ColorUI = false
+	id.IO.DirName = dir
+	id.IO.FileName = mapPath + _extSignature
+	var fail, newFiles uint64
+	_ = captureStdout(t, func() {
+		_, fail, newFiles = verifyMap(id)
+	})
+	if fail != 1 {
+		t.Fatalf("expected one failed file, got %d", fail)
+	}
+	if newFiles != 0 {
+		t.Fatalf("unreadable file must not be counted as new, got %d", newFiles)
+	}
+}
+
+func TestReadUnlockedKeyRejectsInvalidLength(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("NO_COLOR", "1")
+	id := &HQ{}
+	copy(id.ID.TAG[:], "012345678901234567890123456789")
+	dir := filepath.Join(home, ".hq", ".unlocked")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, string(id.ID.TAG[:]))
+	if err := os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString([]byte("short"))), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() { id.readUnlockedKey() })
+	if id.IO.UnlockedKey {
+		t.Fatal("short unlocked key accepted")
+	}
+	if !strings.Contains(out, "invalid unlocked key length") {
+		t.Fatalf("missing length error output: %q", out)
+	}
+}
+
+func TestReadPublicKeyRejectsInvalidKeyLength(t *testing.T) {
+	code, out := runHQHelper(t, "read-pubkey-badlen", "HOME="+t.TempDir())
+	if code != 1 {
+		t.Fatalf("short decoded public key: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestDirSignUnreadableSubdirFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root; permission denied not enforced")
+	}
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "secret"), []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(sub, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(sub, 0o700)
+	code, out := runHQHelper(t, "dirsign-unreadable-dir", "HQ_DIR="+dir)
+	if code != 1 {
+		t.Fatalf("unreadable subdir in dir sign: exit code %d, want 1 (%s)", code, strings.TrimSpace(out))
+	}
+}
+
+func TestPwdTargetKeepsPresetServiceWhenArgsPresent(t *testing.T) {
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"hq", "pwd", "wrongtarget"}
+	id := &HQ{}
+	c := &Config{PwdService: "abcde"}
+	id.pwdTarget(c)
+	if c.PwdService != "abcde" {
+		t.Fatalf("preset service overwritten: %q", c.PwdService)
+	}
+	if id.IO.MSG != hashWrap512([]byte("abcde")) {
+		t.Fatal("MSG not derived from preset service")
+	}
+}
+
+func TestParseSigRejectsTrailingHqsPayload(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "extra.hqs")
+	code, out := runHQHelper(t, "parse-sig-extra-hqs", "HOME="+t.TempDir(), "HQ_PATH="+path)
+	if code != 1 {
+		t.Fatalf("trailing HQS payload: exit code %d, want 1 (output: %s)", code, out)
 	}
 }
 

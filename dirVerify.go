@@ -102,6 +102,7 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 						case uint32(f.Mode())&_modeSymlink != 0: // no change, still a broken symlink
 							chanFound <- t.filename
 						default:
+							chanFound <- t.filename
 							chanFail <- failed{filename: t.filename, reason: 0}
 						}
 						continue
@@ -110,8 +111,12 @@ func verifyMap(id *HQ) (filesTotal, filesFail, filesNew uint64) {
 					case errors.Is(err, os.ErrNotExist):
 						chanFail <- failed{filename: t.filename, reason: 1}
 					case errors.Is(err, os.ErrPermission):
+						chanFound <- t.filename
 						chanFail <- failed{filename: t.filename, reason: 2}
 					default:
+						if _, lerr := os.Lstat(t.filename); lerr == nil {
+							chanFound <- t.filename
+						}
 						chanFail <- failed{filename: t.filename, reason: 0}
 					}
 					continue

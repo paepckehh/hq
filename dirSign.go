@@ -89,23 +89,19 @@ func (c *Config) dirSign() bool {
 						continue
 					}
 					code, chash = codeReviewHash(t)
-					switch code {
-					case true:
-						if chash == nil {
-							continue
-						}
+					if code && len(chash) > 0 {
 						chanOut <- obj{
 							filename: append([]byte(t), sepone...),
 							hash:     append(s2hex(h[:]), sepone...),
 							chash:    append(chash, septwo...),
 							code:     true,
 						}
-					case false:
-						chanOut <- obj{
-							filename: append([]byte(t), sepone...),
-							hash:     append(s2hex(h[:]), septwo...),
-							code:     false,
-						}
+						continue
+					}
+					chanOut <- obj{
+						filename: append([]byte(t), sepone...),
+						hash:     append(s2hex(h[:]), septwo...),
+						code:     false,
 					}
 				}
 				waitWorkerDone.Done()
