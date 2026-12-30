@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **A study project with a long memory.**
+> **A study project with a long history.**
 > `hq` was intentionally created years ago to study hash functions — not as a
 > business-targeted solution, though it is fully functional. In the wake of
 > current events where AI models weaken hash resistance and eliminate effective

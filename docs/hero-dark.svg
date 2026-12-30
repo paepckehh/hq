@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
   <title id="title">hq: hash-based identity, signatures, and tamper-evident storage in pure Go</title>
-  <desc id="desc">A split hero: the hq wordmark, study-project tagline, and feature chips on the left, a glowing three-layer hash cube with nine KDF nodes on the right.</desc>
+  <desc id="desc">Animated split hero: the hq wordmark, tagline, and feature chips on the left; a glowing, breathing three-layer hash cube with nine KDF nodes, orbiting packets, and flowing energy traces on the right.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#070b14"/>
@@ -17,76 +17,237 @@
       <stop offset="1" stop-color="#22d3ee"/>
     </linearGradient>
     <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#6366f1" stop-opacity="0.24"/>
+      <stop offset="0" stop-color="#6366f1" stop-opacity="0.26"/>
       <stop offset="1" stop-color="#22d3ee" stop-opacity="0.05"/>
     </linearGradient>
+    <linearGradient id="chipLine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#818cf8"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.22"/>
+      <stop offset="0" stop-color="#22d3ee" stop-opacity="0.24"/>
       <stop offset="1" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobV" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobC" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#06b6d4" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobS" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#3b82f6" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blobG" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f59e0b" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#f59e0b" stop-opacity="0"/>
     </radialGradient>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
       <circle cx="1.2" cy="1.2" r="1" fill="#60a5fa" opacity="0.12"/>
     </pattern>
+    <clipPath id="round"><rect x="1" y="1" width="1198" height="418" rx="28"/></clipPath>
+    <clipPath id="wordClip">
+      <text x="62" y="176" font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif" font-size="116" font-weight="800" letter-spacing="-5">hq</text>
+    </clipPath>
+    <filter id="blur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="42"/>
+    </filter>
+    <filter id="glowF" x="-120%" y="-120%" width="340%" height="340%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
 
-  <rect x="1" y="1" width="1198" height="418" rx="28" fill="url(#bg)" stroke="#1e293b" stroke-width="2"/>
-  <rect x="1" y="1" width="1198" height="418" rx="28" fill="url(#dots)"/>
-  <circle cx="950" cy="205" r="190" fill="url(#glow)"/>
+  <g clip-path="url(#round)">
+    <rect x="1" y="1" width="1198" height="418" fill="url(#bg)"/>
+    <rect x="1" y="1" width="1198" height="418" fill="url(#dots)"/>
 
-  <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
-    <rect x="64" y="52" width="322" height="30" rx="15" fill="#0f172a" stroke="#334155"/>
-    <circle cx="82" cy="67" r="4" fill="#22c55e"/>
-    <text x="96" y="72" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="2.2">HASH-BASED · PURE GO</text>
-
-    <text x="62" y="176" fill="url(#word)" font-size="116" font-weight="800" letter-spacing="-5">hq</text>
-    <text x="66" y="218" fill="#e2e8f0" font-size="24" font-weight="600">Hash-based identity. Long-term proof.</text>
-    <text x="66" y="248" fill="#94a3b8" font-size="18">No new math. Just hashes, layers, and time.</text>
-
-    <g font-size="13" font-weight="700">
-      <rect x="66" y="278" width="104" height="32" rx="16" fill="#0f172a" stroke="#4338ca"/>
-      <text x="84" y="299" fill="#a5b4fc">SPHINCS+</text>
-      <rect x="180" y="278" width="116" height="32" rx="16" fill="#0f172a" stroke="#0e7490"/>
-      <text x="198" y="299" fill="#67e8f9">BLAKE3-512</text>
-      <rect x="306" y="278" width="112" height="32" rx="16" fill="#0f172a" stroke="#15803d"/>
-      <text x="324" y="299" fill="#86efac">HASH CUBE</text>
-      <rect x="428" y="278" width="102" height="32" rx="16" fill="#0f172a" stroke="#a16207"/>
-      <text x="446" y="299" fill="#fde047">&gt;25 YEARS</text>
+    <g filter="url(#blur)">
+      <circle cx="180" cy="80" r="180" fill="url(#blobV)">
+        <animateTransform attributeName="transform" type="translate" values="0 0; 48 32; 0 0" dur="17s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="1080" cy="70" r="170" fill="url(#blobC)">
+        <animateTransform attributeName="transform" type="translate" values="0 0; -54 38; 0 0" dur="20s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="900" cy="380" r="180" fill="url(#blobS)">
+        <animateTransform attributeName="transform" type="translate" values="0 0; 40 -42; 0 0" dur="23s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="260" cy="390" r="160" fill="url(#blobG)">
+        <animateTransform attributeName="transform" type="translate" values="0 0; -32 -26; 0 0" dur="19s" repeatCount="indefinite"/>
+      </circle>
     </g>
 
-    <text x="66" y="350" fill="#64748b" font-size="14" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">go install paepcke.de/hq/cmd/hq@latest</text>
-    <line x1="66" y1="364" x2="530" y2="364" stroke="#1e293b" stroke-width="1"/>
+    <circle cx="950" cy="198" r="190" fill="url(#glow)">
+      <animate attributeName="opacity" values="0.65;1;0.65" dur="6s" repeatCount="indefinite"/>
+    </circle>
+
+    <g fill="none" stroke="#22d3ee" stroke-opacity="0.22">
+      <circle cx="950" cy="198" r="158" stroke-dasharray="4 10">
+        <animateTransform attributeName="transform" type="rotate" from="0 950 198" to="360 950 198" dur="30s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="950" cy="198" r="182" stroke-dasharray="2 12">
+        <animateTransform attributeName="transform" type="rotate" from="360 950 198" to="0 950 198" dur="42s" repeatCount="indefinite"/>
+      </circle>
+    </g>
+
+    <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
+      <rect x="64" y="52" width="322" height="30" rx="15" fill="#0f172a" stroke="#334155"/>
+      <circle cx="82" cy="67" r="4" fill="#22c55e">
+        <animate attributeName="r" values="3.4;5;3.4" dur="2.6s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="1;0.55;1" dur="2.6s" repeatCount="indefinite"/>
+      </circle>
+      <text x="96" y="72" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="2.2">HASH-BASED · PURE GO</text>
+
+      <text x="62" y="176" fill="url(#word)" font-size="116" font-weight="800" letter-spacing="-5">hq</text>
+      <g clip-path="url(#wordClip)" opacity="0.9">
+        <rect x="-220" y="66" width="92" height="126" fill="url(#shine)" transform="skewX(-18)">
+          <animate attributeName="x" values="-220; -220; 330" keyTimes="0;0.78;1" dur="6.2s" repeatCount="indefinite"/>
+        </rect>
+      </g>
+      <text x="66" y="218" fill="#e2e8f0" font-size="24" font-weight="600">Hash-based identity. Long-term proof.</text>
+      <text x="66" y="248" fill="#94a3b8" font-size="18">No new math. Just hashes, layers, and time.</text>
+
+      <g font-size="13" font-weight="700">
+        <rect x="66" y="278" width="104" height="32" rx="16" fill="#0f172a" stroke="#4338ca">
+          <animate attributeName="stroke-opacity" values="0.65;1;0.65" dur="4.4s" repeatCount="indefinite"/>
+        </rect>
+        <text x="84" y="299" fill="#a5b4fc">SPHINCS+</text>
+        <rect x="180" y="278" width="116" height="32" rx="16" fill="#0f172a" stroke="#0e7490">
+          <animate attributeName="stroke-opacity" values="0.65;1;0.65" dur="4.4s" begin="-1.1s" repeatCount="indefinite"/>
+        </rect>
+        <text x="198" y="299" fill="#67e8f9">BLAKE3-512</text>
+        <rect x="306" y="278" width="112" height="32" rx="16" fill="#0f172a" stroke="#15803d">
+          <animate attributeName="stroke-opacity" values="0.65;1;0.65" dur="4.4s" begin="-2.2s" repeatCount="indefinite"/>
+        </rect>
+        <text x="324" y="299" fill="#86efac">HASH CUBE</text>
+        <rect x="428" y="278" width="102" height="32" rx="16" fill="#0f172a" stroke="#a16207">
+          <animate attributeName="stroke-opacity" values="0.65;1;0.65" dur="4.4s" begin="-3.3s" repeatCount="indefinite"/>
+        </rect>
+        <text x="446" y="299" fill="#fde047">&gt;25 YEARS</text>
+      </g>
+
+      <text x="66" y="350" fill="#94a3b8" font-size="14" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">go install paepcke.de/hq/cmd/hq@latest</text>
+      <rect x="432" y="337" width="8" height="14" rx="1" fill="#22d3ee">
+        <animate attributeName="opacity" values="1;0;1" dur="1.1s" repeatCount="indefinite"/>
+      </rect>
+      <line x1="66" y1="364" x2="530" y2="364" stroke="#1e293b" stroke-width="1"/>
+    </g>
+
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0; 0 -7; 0 0" dur="7.4s" repeatCount="indefinite"/>
+      <g fill="url(#face)" stroke="url(#cube)" stroke-linejoin="round">
+        <path d="M950 66 L1072 136 L950 206 L828 136 Z" stroke-width="2.4">
+          <animate attributeName="opacity" values="0.62;1;0.62" dur="5.4s" repeatCount="indefinite"/>
+        </path>
+        <path d="M950 128 L1072 198 L950 268 L828 198 Z" stroke-width="2" opacity="0.78">
+          <animate attributeName="opacity" values="0.58;0.96;0.58" dur="5.4s" begin="-1.8s" repeatCount="indefinite"/>
+        </path>
+        <path d="M950 190 L1072 260 L950 330 L828 260 Z" stroke-width="1.8" opacity="0.58">
+          <animate attributeName="opacity" values="0.42;0.78;0.42" dur="5.4s" begin="-3.6s" repeatCount="indefinite"/>
+        </path>
+      </g>
+
+      <g fill="none" stroke="url(#cube)" stroke-linecap="round">
+        <path d="M950 66 L950 190 M1072 136 L1072 260 M950 206 L950 330 M828 136 L828 260" stroke-width="1.8" opacity="0.55"/>
+        <path d="M828 136 L1072 136 M828 198 L1072 198 M828 260 L1072 260" stroke-width="1" opacity="0.28"/>
+        <path d="M950 136 L950 260" stroke-width="1.4" opacity="0.45"/>
+      </g>
+
+      <g fill="none" stroke="#22d3ee" stroke-linecap="round" stroke-width="1.6" opacity="0.75">
+        <path d="M950 66 L950 190 M1072 136 L1072 260 M950 206 L950 330 M828 136 L828 260" stroke-dasharray="9 23">
+          <animate attributeName="stroke-dashoffset" values="0;-64" dur="3.2s" repeatCount="indefinite"/>
+        </path>
+        <path d="M828 136 L1072 136 M828 198 L1072 198 M828 260 L1072 260" stroke-dasharray="5 19">
+          <animate attributeName="stroke-dashoffset" values="0;48" dur="3.8s" repeatCount="indefinite"/>
+        </path>
+        <path d="M950 136 L950 260" stroke-dasharray="4 12" opacity="0.8">
+          <animate attributeName="stroke-dashoffset" values="0;-32" dur="2.4s" repeatCount="indefinite"/>
+        </path>
+      </g>
+
+      <g fill="url(#cube)">
+        <circle cx="828" cy="136" r="7"><animate attributeName="r" values="6.4;8;6.4" dur="3.6s" repeatCount="indefinite"/></circle>
+        <circle cx="950" cy="136" r="9"><animate attributeName="r" values="8;10.4;8" dur="3.6s" begin="-0.6s" repeatCount="indefinite"/></circle>
+        <circle cx="1072" cy="136" r="7"><animate attributeName="r" values="6.4;8;6.4" dur="3.6s" begin="-1.2s" repeatCount="indefinite"/></circle>
+        <circle cx="828" cy="198" r="6" opacity="0.82"><animate attributeName="opacity" values="0.55;0.95;0.55" dur="4s" begin="-0.4s" repeatCount="indefinite"/></circle>
+        <circle cx="950" cy="198" r="8" opacity="0.9"><animate attributeName="r" values="7;9.6;7" dur="3.2s" begin="-1s" repeatCount="indefinite"/></circle>
+        <circle cx="1072" cy="198" r="6" opacity="0.82"><animate attributeName="opacity" values="0.55;0.95;0.55" dur="4s" begin="-2.4s" repeatCount="indefinite"/></circle>
+        <circle cx="828" cy="260" r="5" opacity="0.62"><animate attributeName="opacity" values="0.38;0.78;0.38" dur="4.6s" begin="-1.4s" repeatCount="indefinite"/></circle>
+        <circle cx="950" cy="260" r="7" opacity="0.72"><animate attributeName="opacity" values="0.45;0.88;0.45" dur="4.2s" begin="-2s" repeatCount="indefinite"/></circle>
+        <circle cx="1072" cy="260" r="5" opacity="0.62"><animate attributeName="opacity" values="0.38;0.78;0.38" dur="4.6s" begin="-3s" repeatCount="indefinite"/></circle>
+      </g>
+
+      <g fill="none" stroke="#22d3ee">
+        <circle cx="950" cy="198" r="8" stroke-width="1.8" opacity="0.8">
+          <animate attributeName="r" values="8;30;8" dur="3.4s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.8;0;0.8" dur="3.4s" repeatCount="indefinite"/>
+        </circle>
+        <circle cx="950" cy="198" r="8" stroke-width="1.4" opacity="0.65">
+          <animate attributeName="r" values="8;30;8" dur="3.4s" begin="-1.7s" repeatCount="indefinite"/>
+          <animate attributeName="opacity" values="0.65;0;0.65" dur="3.4s" begin="-1.7s" repeatCount="indefinite"/>
+        </circle>
+      </g>
+
+      <g fill="#22d3ee" filter="url(#glowF)">
+        <circle r="3.2">
+          <animateMotion dur="6.8s" repeatCount="indefinite" path="M950 66 L1072 136 L950 206 L828 136 Z"/>
+        </circle>
+        <circle r="2.8" fill="#a78bfa">
+          <animateMotion dur="8.4s" begin="-2.4s" repeatCount="indefinite" path="M828 136 L828 198 L950 268 L1072 198 L1072 136 Z"/>
+        </circle>
+        <circle r="2.4">
+          <animateMotion dur="5.8s" begin="-3.3s" repeatCount="indefinite" path="M950 190 L1072 260 L950 330 L828 260 Z"/>
+        </circle>
+      </g>
+
+      <g fill="#22d3ee" filter="url(#glowF)">
+        <circle cx="950" cy="38" r="3.4">
+          <animateMotion dur="13s" repeatCount="indefinite" path="M0,0 a160,160 0 1,1 -0.1,0 z"/>
+        </circle>
+      </g>
+    </g>
+
+    <g fill="#f0abfc" filter="url(#glowF)">
+      <path d="M678 76 l2.6 8 8 2.6 -8 2.6 -2.6 8 -2.6 -8 -8 -2.6 8 -2.6z">
+        <animate attributeName="opacity" values="0.15;0.85;0.15" dur="4.4s" repeatCount="indefinite"/>
+      </path>
+      <path d="M266 36 l2.4 7.4 7.4 2.4 -7.4 2.4 -2.4 7.4 -2.4 -7.4 -7.4 -2.4 7.4 -2.4z" fill="#a5f3fc">
+        <animate attributeName="opacity" values="0.75;0.15;0.75" dur="3.6s" begin="-1s" repeatCount="indefinite"/>
+      </path>
+      <path d="M1128 374 l2.8 8.6 8.6 2.8 -8.6 2.8 -2.8 8.6 -2.8 -8.6 -8.6 -2.8 8.6 -2.8z" fill="#a5f3fc">
+        <animate attributeName="opacity" values="0.15;0.85;0.15" dur="5s" begin="-2s" repeatCount="indefinite"/>
+      </path>
+      <path d="M606 342 l2.2 6.8 6.8 2.2 -6.8 2.2 -2.2 6.8 -2.2 -6.8 -6.8 -2.2 6.8 -2.2z">
+        <animate attributeName="opacity" values="0.7;0.1;0.7" dur="4.8s" begin="-1.6s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="700" fill="#94a3b8">
+      <text x="812" y="139" text-anchor="end">SHA-2</text>
+      <text x="812" y="201" text-anchor="end">BLAKE3</text>
+      <text x="812" y="263" text-anchor="end">Argon2</text>
+      <text x="1088" y="139">SHA-3</text>
+      <text x="1088" y="201">scrypt</text>
+      <text x="1088" y="263">PBKDF2</text>
+    </g>
+
+    <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
+      <rect x="748" y="28" width="404" height="34" rx="17" fill="#0f172a" stroke="#334155"/>
+      <text x="950" y="50" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="700" letter-spacing="1.4">9 KDF NODES · N LAYERS · 128 MB MEMORY</text>
+      <text x="950" y="378" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1.6">MEMORY-HARD · ROUND-HARD · POST-QUANTUM</text>
+    </g>
+
+    <rect x="-180" y="413" width="180" height="2" fill="url(#chipLine)" opacity="0.6">
+      <animate attributeName="x" values="-180;1200" dur="9s" repeatCount="indefinite"/>
+    </rect>
   </g>
 
-  <g fill="url(#face)" stroke="url(#cube)" stroke-linejoin="round">
-    <path d="M950 66 L1072 136 L950 206 L828 136 Z" stroke-width="2.4"/>
-    <path d="M950 128 L1072 198 L950 268 L828 198 Z" stroke-width="2" opacity="0.78"/>
-    <path d="M950 190 L1072 260 L950 330 L828 260 Z" stroke-width="1.8" opacity="0.58"/>
-  </g>
-
-  <g fill="none" stroke="url(#cube)" stroke-linecap="round">
-    <path d="M950 66 L950 190 M1072 136 L1072 260 M950 206 L950 330 M828 136 L828 260" stroke-width="1.8" opacity="0.55"/>
-    <path d="M828 136 L1072 136 M828 198 L1072 198 M828 260 L1072 260" stroke-width="1" opacity="0.28"/>
-    <path d="M950 136 L950 260" stroke-width="1.4" opacity="0.45"/>
-  </g>
-
-  <g fill="url(#cube)">
-    <circle cx="828" cy="136" r="7"/><circle cx="950" cy="136" r="9"/><circle cx="1072" cy="136" r="7"/>
-    <circle cx="828" cy="198" r="6" opacity="0.82"/><circle cx="950" cy="198" r="8" opacity="0.9"/><circle cx="1072" cy="198" r="6" opacity="0.82"/>
-    <circle cx="828" cy="260" r="5" opacity="0.62"/><circle cx="950" cy="260" r="7" opacity="0.72"/><circle cx="1072" cy="260" r="5" opacity="0.62"/>
-  </g>
-
-  <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="9.5" font-weight="700" fill="#94a3b8">
-    <text x="812" y="139" text-anchor="end">SHA-2</text>
-    <text x="812" y="201" text-anchor="end">BLAKE3</text>
-    <text x="812" y="263" text-anchor="end">Argon2</text>
-    <text x="1088" y="139">SHA-3</text>
-    <text x="1088" y="201">scrypt</text>
-    <text x="1088" y="263">PBKDF2</text>
-  </g>
-
-  <g font-family="'Inter','Segoe UI',Helvetica,Arial,sans-serif">
-    <rect x="748" y="28" width="404" height="34" rx="17" fill="#0f172a" stroke="#334155"/>
-    <text x="950" y="50" text-anchor="middle" fill="#cbd5e1" font-size="12" font-weight="700" letter-spacing="1.4">9 KDF NODES · N LAYERS · 128 MB MEMORY</text>
-    <text x="950" y="378" text-anchor="middle" fill="#94a3b8" font-size="12" font-weight="700" letter-spacing="1.6">MEMORY-HARD · ROUND-HARD · POST-QUANTUM</text>
-  </g>
+  <rect x="1" y="1" width="1198" height="418" rx="28" fill="none" stroke="#1e293b" stroke-width="2"/>
 </svg>

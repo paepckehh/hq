@@ -22,7 +22,7 @@ Cross-platform release builds are done by GoReleaser (`main: ./cmd/hq/main.go`, 
 
 ## Versioning and release
 
-- Build version lives in `internal/version/version.go` (`Version`, `Commit`, `BuildDate`; default `Version = "v0.1.63"`).
+- Build version lives in `internal/version/version.go` (`Version`, `Commit`, `BuildDate`; default `Version = "v0.1.64"`).
 - Every release requires BOTH: manually update `Version` in `internal/version/version.go` to the new semver tag, and create the matching git tag (`git tag -a vX.Y.Z -m vX.Y.Z`). Keep code and tag in sync.
 - Makefile and GoReleaser override `internal/version` via `-ldflags`; GoReleaser links `{{ .Tag }}` so release binaries show the exact tag.
 - CLI prints the version line at startup (`hq.PrintVersion()` in `cmd/hq/main.go`); `hq version` prints it too. Library use can call `hq.PrintVersion()`.
