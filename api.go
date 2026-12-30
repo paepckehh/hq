@@ -138,6 +138,9 @@ func NewConfig() *Config {
 // EXPORTED FUNCTIONS
 //
 
+// PrintVersion prints build version information.
+func PrintVersion() { version() }
+
 // ParseCmd ...
 func (c *Config) ParseCmd() { c.parseCmd() }
 

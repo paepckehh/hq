@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	hqblake3 "paepcke.de/hq/blake3"
+	buildversion "paepcke.de/hq/internal/version"
 	"paepcke.de/signify"
 	"paepcke.de/sphincs"
 )
@@ -1173,5 +1174,18 @@ func TestStableKeyAndSignatureVectors(t *testing.T) {
 	sig := sphincs.Sign(id.IO.PRIVKEY, m)
 	if got := fmt.Sprintf("%x", hqblake3.Sum256(sig[:])); got != "4c153fa1639d8654c901caa294f9b4793042eade0a4fd92e819db540805a9ab7" {
 		t.Fatalf("sphincs signature hash changed: %s", got)
+	}
+}
+
+func TestPrintVersionUsesLinkedMetadata(t *testing.T) {
+	out := captureStdout(t, func() { PrintVersion() })
+	for _, want := range []string{
+		"VERSION: " + buildversion.Version,
+		"COMMIT: " + buildversion.Commit,
+		"BUILD DATE: " + buildversion.BuildDate,
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("version output %q missing %q", out, want)
+		}
 	}
 }

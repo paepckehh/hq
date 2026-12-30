@@ -1,3 +1,5 @@
+version: 2
+
 builds:
   -
     id: "hq"
@@ -5,6 +7,13 @@ builds:
     main: ./cmd/hq/main.go
     env:
       - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X paepcke.de/hq/internal/version.Version={{ .Tag }}
+      - -X paepcke.de/hq/internal/version.Commit={{ .ShortCommit }}
+      - -X paepcke.de/hq/internal/version.BuildDate={{ .CommitDate }}
     goos:
       - linux
       - freebsd
@@ -23,7 +32,7 @@ archives:
 checksum:
   name_template: 'checksums.txt'
 snapshot:
-  name_template: "{{ .Tag }}-next"
+  version_template: "{{ .Version }}-next"
 changelog:
   sort: asc
   filters:

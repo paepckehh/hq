@@ -9,20 +9,28 @@ Root package `package hq` contains both the library API (`api.go`, exported `Con
 ## Commands
 
 - Build all packages: `go build ./...` (CI and goreleaser use `CGO_ENABLED=0`)
+- Build minimal static CLI binary: `make build` (`CGO_ENABLED=0`, `-trimpath`, `-s -w`, version/commit/date linked via `-ldflags`)
 - Vet: `go vet ./...`
-- Run CLI locally: `go run ./cmd/hq` or `make` (root Makefile delegates to `cmd/hq/Makefile` → `go run main.go`)
+- Run CLI locally: `go run ./cmd/hq` or `make` (root Makefile delegates to `cmd/hq/Makefile` → `go run -ldflags ... main.go`)
 - Format/lint: `make check` (runs `gofmt -w -s .` and `staticcheck`)
 - Tests: `go test ./...` (regression tests live in `hq_test.go` and `cubetoken/cubetoken_test.go`; some use subprocess helpers to test `os.Exit`/`errExit` paths). CI still runs only `go build ./...` and `go vet ./...`.
 - Race tests: `CGO_ENABLED=1 go test -race ./...` (race requires CGO)
 - Crypto self-test: `hq test` (not a Go test; runs hard-wired vectors through the slow KDF cube, sphincs, and signify)
 - Benchmark: `hq bench` (also slow; exercises KDF cube)
 
-Cross-platform release builds are done by GoReleaser (`main: ./cmd/hq/main.go`, `CGO_ENABLED=0`, linux/freebsd/darwin/windows, amd64/arm64).
+Cross-platform release builds are done by GoReleaser (`main: ./cmd/hq/main.go`, `CGO_ENABLED=0`, linux/freebsd/darwin/windows, amd64/arm64, stripped + `-trimpath`). Release workflow assumes GitHub hosting and triggers on `v*` tags.
+
+## Versioning and release
+
+- Build version lives in `internal/version/version.go` (`Version`, `Commit`, `BuildDate`; default `Version = "v0.1.62"`).
+- Every release requires BOTH: manually update `Version` in `internal/version/version.go` to the new semver tag, and create the matching git tag (`git tag -a vX.Y.Z -m vX.Y.Z`). Keep code and tag in sync.
+- Makefile and GoReleaser override `internal/version` via `-ldflags`; GoReleaser links `{{ .Tag }}` so release binaries show the exact tag.
+- CLI prints the version line at startup (`hq.PrintVersion()` in `cmd/hq/main.go`); `hq version` prints it too. Library use can call `hq.PrintVersion()`.
 
 ## Important gotchas
 
 - **Keep KDF/sphincs tests bounded.** The default cube is intentionally expensive: `_memlimit = 128*1024`, `_parallel = 8`, `_layer = 1`; argon2/scrypt loops can take seconds. Most unit tests bypass KDF with `Layer: 0` or `MapOnly: true`.
-- **`go.mod` declares `go 1.27.5`**, while `.github/workflows/golang.yml` still pins `go-version: [1.24]`. Trust the local toolchain/go.mod.
+- **`go.mod` declares `go 1.27.5`**; workflows use `go-version-file: go.mod`. Trust the local toolchain/go.mod.
 - **`builtTimeOptions.go` is format and security policy.** Constants below the "SECURITY POLICY SECTION"/`KEY INCOMPATIBLE` banner (`_hashKMAC`, `_memlimit`, `_layer`, `_parallel`, shebang tokens, interpreter paths) determine derived keys/signature compatibility and hard-wired test vectors in `cryptoVerify.go`. Changing them breaks `hq test` and interoperability with released versions; never edit casually.
 - Non-Go/dot directories are ignored by the Go tool: `.attic/`, `.dev/`, `.todo/` hold drafts and experiments (including `cubetoken` scratch notes) and are not part of the build.
 - In-tree forks: `blake3/` is a vendored/forked `zeebo/blake3` (adds `New512`; root `hash.go` deliberately imports `paepcke.de/hq/blake3` due to an upstream `hash.Hash` interface issue), and `scrypt/` is an in-tree fork. Edit these in-tree instead of swapping to upstream. `cubetoken/` is the project's multi-KDF "hash cube".
@@ -62,7 +70,7 @@ Changing these requires updating all readers/writers together:
 - `hq verify <path>` appends `.hqs` when the target lacks `.hqs`/`.hqx`.
 - `hq sign` on an executable extension generates `.hqx` unless `HQ_SIG_ONLY` is set.
 - Directory/variable length timestamp argument (`hq v . 1633...`) selects map by timestamp prefix (3–10 digits).
-- `runAction()` returns `bool`; `main` exits 1 on false.
+- `runAction()` returns `bool`; `main` exits 1 on false. `main` prints the version banner before running actions except `version` (which prints it in `runAction`).
 
 ## Architecture and conventions
 

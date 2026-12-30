@@ -9,13 +9,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/argon2"
-)
-
-var (
-	// dynamic build time linker config
-	_semver    = "v0.1.50"
-	_commit    = "GITCOMMIT"
-	_builddate = "BUILDDATE"
+	buildversion "paepcke.de/hq/internal/version"
 )
 
 const (
@@ -55,7 +49,7 @@ const (
 )
 
 func version() {
-	out("hq ( VERSION: " + _semver + " )" + " ( COMMIT: " + _commit + " )" + " ( BUILD DATE: " + _builddate + " )")
+	out("hq ( VERSION: " + buildversion.Version + " )" + " ( COMMIT: " + buildversion.Commit + " )" + " ( BUILD DATE: " + buildversion.BuildDate + " )")
 }
 
 func syntaxUI() {

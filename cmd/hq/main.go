@@ -11,6 +11,9 @@ import (
 func main() {
 	c := hq.NewConfig()
 	c.ParseCmd()
+	if c.Action != "version" {
+		hq.PrintVersion()
+	}
 	if !c.RunAction() {
 		os.Exit(1)
 	}

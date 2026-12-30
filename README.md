@@ -338,6 +338,9 @@ import (
 func main() {
     c := hq.NewConfig()
     c.ParseCmd()
+    if c.Action != "version" {
+        hq.PrintVersion()
+    }
     if !c.RunAction() {
         os.Exit(1)
     }
@@ -350,6 +353,7 @@ func main() {
 
 ```text
 cmd/hq/           thin CLI entry point
+internal/version/ build-time version metadata (ldflags)
 api.go            exported Config/HQ types and constants
 cli.go            argv, pipe, extension, shebang dispatch
 core.go           generate/sign/verify/unlock/lock flows
