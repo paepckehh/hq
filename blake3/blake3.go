@@ -192,7 +192,6 @@ func (a *cvstack) flush(flags uint32, key *[8]uint32) {
 //
 
 func copyChain(in *chainVector, icol int, out *chainVector, ocol int) {
-	type u = uintptr
 	type p = unsafe.Pointer
 	type a = *uint32
 
@@ -210,7 +209,6 @@ func copyChain(in *chainVector, icol int, out *chainVector, ocol int) {
 }
 
 func readChain(in *chainVector, col int, out *[8]uint32) {
-	type u = uintptr
 	type p = unsafe.Pointer
 	type a = *uint32
 
@@ -227,7 +225,6 @@ func readChain(in *chainVector, col int, out *[8]uint32) {
 }
 
 func writeChain(in *[8]uint32, out *chainVector, col int) {
-	type u = uintptr
 	type p = unsafe.Pointer
 	type a = *uint32
 

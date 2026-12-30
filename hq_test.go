@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	hqblake3 "paepcke.de/hq/blake3"
+	"paepcke.de/signify"
 	"paepcke.de/sphincs"
 )
 
@@ -67,6 +68,30 @@ func TestHQHelperProcess(t *testing.T) {
 		copy(id.ID.TAG[:], "012345678901234567890123456789")
 		if !id.wipeUnlockedKey() {
 			os.Exit(2)
+		}
+	case "unlock-signify-roundtrip":
+		id := &HQ{}
+		copy(id.ID.TAG[:], "012345678901234567890123456789")
+		id.IO.PRIVKEY[0] = 42
+		id.IO.SIGNIFYSEED[0] = 7
+		id.writeUnlockedKey()
+		id.IO.Signify = true
+		id.readUnlockedKey()
+		if !id.IO.UnlockedKey || id.IO.PRIVKEY[0] != 42 || id.IO.SIGNIFYSEED[0] != 7 {
+			os.Exit(2)
+		}
+		if !id.wipeUnlockedKey() {
+			os.Exit(3)
+		}
+		base := getKeyStore() + ".unlocked/" + string(id.ID.TAG[:])
+		for _, path := range []string{base, base + _signifySeedExt} {
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				os.Exit(4)
+			}
+		}
+		id.readUnlockedKey()
+		if id.IO.UnlockedKey {
+			os.Exit(5)
 		}
 	case "parse-sig-short":
 		id := &HQ{}
@@ -137,6 +162,17 @@ func TestHQHelperProcess(t *testing.T) {
 		id := &HQ{}
 		id.IO.Signify = true
 		id.genSig()
+	case "write-pubkey-twice":
+		id := &HQ{}
+		id.ID.OWNER = pad("owner1")
+		id.ID.KEY[0] = 42
+		id.genTag()
+		id.writePublicKey()
+		id.writePublicKey()
+	case "parse-cmd-ts":
+		os.Args = []string{"hq", "verify", os.Getenv("HQ_DIR"), os.Getenv("HQ_TS")}
+		c := &Config{}
+		c.parseCmd()
 	case "read-pubkey-short":
 		id := &HQ{}
 		id.readPublicKey("short")
@@ -960,6 +996,146 @@ func TestParseSigRejectsTrailingHqsPayload(t *testing.T) {
 	code, out := runHQHelper(t, "parse-sig-extra-hqs", "HOME="+t.TempDir(), "HQ_PATH="+path)
 	if code != 1 {
 		t.Fatalf("trailing HQS payload: exit code %d, want 1 (output: %s)", code, out)
+	}
+}
+
+func TestWritePublicKeyOverwritesReadOnlyKey(t *testing.T) {
+	code, out := runHQHelper(t, "write-pubkey-twice", "HOME="+t.TempDir())
+	if code != 0 {
+		t.Fatalf("rewriting existing public key failed (exit %d): %s", code, out)
+	}
+}
+
+func TestUnpadPreservesUTF8(t *testing.T) {
+	if got := unpad(pad("üser")); got != "üser" {
+		t.Fatalf("unpad(pad(üser)) = %q", got)
+	}
+}
+
+func TestWriteSigSignifySidecarForExec(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "script.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := &HQ{}
+	copy(id.ID.TAG[:], "TAG-0000-0000-0000-0000000000")
+	id.IO.FileName = script
+	id.IO.TSS = "1700000000"
+	id.IO.IsExec = true
+	id.IO.TokenExec = "POSIX="
+	id.IO.ScriptExtL = 3
+	id.IO.SCRIPT = compressZstd([]byte("#!/bin/sh\n"), 1)
+	id.IO.SIGNIFYFILE = []byte("sig-body")
+	id.writeSig()
+	if _, err := os.Stat(filepath.Join(dir, "script"+_extExecutable)); err != nil {
+		t.Fatalf("exec container not written: %v", err)
+	}
+	data, err := os.ReadFile(script + _extSignify)
+	if err != nil {
+		t.Fatalf("signify sidecar not written next to source script: %v", err)
+	}
+	if string(data) != "sig-body" {
+		t.Fatalf("unexpected signify sidecar content %q", data)
+	}
+}
+
+func TestCleanMapFilesSkipsDirectories(t *testing.T) {
+	dir := t.TempDir()
+	mapDir := filepath.Join(dir, ".hqMAP.1700000000."+unix2RFC3339("1700000000")+_compressedFileExt)
+	if err := os.Mkdir(mapDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() { cleanMapFiles(dir) })
+	if out != "" {
+		t.Fatalf("cleanMapFiles printed error for directory entry: %q", out)
+	}
+	if fi, err := os.Stat(mapDir); err != nil || !fi.IsDir() {
+		t.Fatalf("map-named directory removed or changed: %v", err)
+	}
+}
+
+func TestFileSignHonorsSilent(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("NO_COLOR", "1")
+	id := NewHQ(&Config{})
+	id.ID.OWNER = pad("owner1")
+	id.IO.HashPassONE = hashWrap512([]byte("passone123"))
+	id.IO.HashPassTWO = hashWrap512([]byte("passtwo123"))
+	_ = captureStdout(t, func() { id.genSphincs() })
+	id.IO.SetMe = true
+	id.writePublicKey()
+	id.writeUnlockedKey()
+	target := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(target, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &Config{FileName: target, Silent: true}
+	out := captureStdout(t, func() {
+		if !c.FileSign() {
+			t.Fatal("FileSign failed")
+		}
+	})
+	if out != "" {
+		t.Fatalf("silent FileSign produced output: %q", out)
+	}
+}
+
+func TestParseCmdRejectsNonDigitTimestamp(t *testing.T) {
+	dir := t.TempDir()
+	for _, ts := range []string{"-12", "+12"} {
+		code, out := runHQHelper(t, "parse-cmd-ts", "HQ_DIR="+dir, "HQ_TS="+ts)
+		if code != 1 {
+			t.Fatalf("timestamp %q: exit code %d, want 1 (%s)", ts, code, strings.TrimSpace(out))
+		}
+	}
+}
+
+func TestUnlockSignifySeedRoundtrip(t *testing.T) {
+	code, out := runHQHelper(t, "unlock-signify-roundtrip", "HOME="+t.TempDir())
+	if code != 0 {
+		t.Fatalf("unlock signify roundtrip failed (exit %d): %s", code, out)
+	}
+}
+
+func TestSignifySignatureMatchesPublicKey(t *testing.T) {
+	id := NewHQ(&Config{})
+	id.ID.OWNER = pad(_testVectorOwner)
+	id.IO.HashPassONE = hashWrap512([]byte(_testVectorPassOne))
+	id.IO.HashPassTWO = hashWrap512([]byte(_testVectorPassTwo))
+	id.IO.Signify = true
+	_ = captureStdout(t, func() { id.genSphincs() })
+	id.IO.SIGNIFYMSG = []byte("fixed message")
+	id.IO.TSS = "1700000000"
+	id.IO.MSG = hashWrap512([]byte("fixed message"))
+	id.genSig()
+	pubLines := strings.Split(string(id.IO.SIGNIFYPUB), "\n")
+	sigLines := strings.Split(string(id.IO.SIGNIFYFILE), "\n")
+	if len(pubLines) < 2 || len(sigLines) < 2 {
+		t.Fatalf("bad signify output: pub=%q sig=%q", id.IO.SIGNIFYPUB, id.IO.SIGNIFYFILE)
+	}
+	pub := signify.PublicKey{Base64: pubLines[1]}
+	if err := pub.Decode(); err != nil {
+		t.Fatalf("decode signify public key: %v", err)
+	}
+	msg := signify.NewMessage()
+	msg.Raw = []byte("fixed message")
+	msg.Signature.Base64 = sigLines[1]
+	ok, err := msg.Verify(pub)
+	if err != nil || !ok {
+		t.Fatalf("signify signature does not match public key: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestCryptoVerifySelfTest(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	out := captureStdout(t, func() {
+		if !(&Config{}).cryptoVerify() {
+			t.Fatal("crypto self-test failed")
+		}
+	})
+	if !strings.Contains(out, "status is valid") {
+		t.Fatalf("unexpected self-test output: %q", out)
 	}
 }
 

@@ -204,8 +204,20 @@ func readFileErrExit(filename string) (data []byte) {
 
 // writeFileErrExit writes a file and flushes via f.Sync cache to phys disk
 func writeFileErrExit(filename string, data []byte, filemode fs.FileMode) {
-	if err := os.WriteFile(filename, data, filemode); err != nil {
-		errExit("unable to write file [" + filename + "]" + "[" + err.Error() + "]")
+	writeErr := os.WriteFile(filename, data, filemode)
+	if errors.Is(writeErr, os.ErrPermission) {
+		if fi, serr := os.Stat(filename); serr == nil && fi.Mode().IsRegular() {
+			mode := fi.Mode().Perm()
+			if cerr := os.Chmod(filename, mode|0o200); cerr == nil {
+				writeErr = os.WriteFile(filename, data, filemode)
+				if rerr := os.Chmod(filename, mode); rerr != nil && writeErr == nil {
+					writeErr = rerr
+				}
+			}
+		}
+	}
+	if writeErr != nil {
+		errExit("unable to write file [" + filename + "]" + "[" + writeErr.Error() + "]")
 	}
 	f, err := os.Open(filename)
 	if err != nil {

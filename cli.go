@@ -210,6 +210,11 @@ func (c *Config) parseCmd() {
 				if l < 3 || l > 10 {
 					errExit("please sepcify at least 3, max 10 digits")
 				}
+				for _, digit := range os.Args[3] {
+					if digit < '0' || digit > '9' {
+						errExit("please sepcify digits only [min 3, max 10] , example 1634981329")
+					}
+				}
 				if _, err := strconv.Atoi(os.Args[3]); err != nil {
 					errExit("please sepcify digits only [min 3, max 10] , example 1634981329")
 				}

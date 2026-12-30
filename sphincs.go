@@ -11,10 +11,9 @@ import (
 )
 
 const (
-	_signifyOffset = 12
-	_hqid          = " [HQID:"
-	_timeStamp     = " [TS:"
-	_closebracket  = "]"
+	_hqid         = " [HQID:"
+	_timeStamp    = " [TS:"
+	_closebracket = "]"
 )
 
 // genSPHINCS ...
@@ -31,6 +30,9 @@ func (id *HQ) genSphincs() {
 		Owner:        hashWrap512(id.ID.OWNER[:]),
 		KeyMac:       sha3fix(blake3([]byte(_hashKMAC))),
 	})
+
+	// keep derived seed for optional signify signing
+	id.IO.SIGNIFYSEED = seed.SignifySeed
 
 	// generate sphincs keyset
 	id.ID.KEY, id.IO.PRIVKEY = sphincs.GenerateKey(seed.SphincsSeed)
@@ -69,7 +71,9 @@ func (id *HQ) genSig() {
 	id.IO.MSG = blake3fix(msg)
 	id.IO.SIG = sphincs.Sign(id.IO.PRIVKEY, id.IO.MSG)
 	if id.IO.Signify && (id.IO.SIGNIFYMSG != nil || id.IO.FileName != "") {
-		seed := setLast40(hashWrap512(id.IO.PRIVKEY[_signifyOffset:]))
+		if id.IO.SIGNIFYSEED == ([signify.SeedTokenSize]byte{}) {
+			errExit("sign: signify: missing signify seed")
+		}
 		s := signify.NewMessage()
 		var c strings.Builder
 		c.WriteString(_hqid)
@@ -85,7 +89,7 @@ func (id *HQ) genSig() {
 		} else {
 			s.Raw = readFileErrExit(id.IO.FileName)
 		}
-		if id.IO.SIGNIFYFILE, err = s.GetSigFile(signify.GeneratePKFromSeed(seed)); err != nil {
+		if id.IO.SIGNIFYFILE, err = s.GetSigFile(signify.GeneratePKFromSeed(id.IO.SIGNIFYSEED)); err != nil {
 			errExit("sign: signify: " + err.Error())
 		}
 	}
@@ -106,12 +110,4 @@ func (id *HQ) validateKey() bool {
 	msg := blake3fix([]byte("NACHTS SIND ALLE BLAUEN KATZEN GRAU"))
 	sig := sphincs.Sign(id.IO.PRIVKEY, msg)
 	return sphincs.Verify(id.ID.KEY, msg, sig)
-}
-
-// setLast40 ...
-func setLast40(in [64]byte) (r [40]byte) {
-	for i := range 40 {
-		r[i] = in[64-49+i]
-	}
-	return r
 }

@@ -29,7 +29,7 @@ Cross-platform release builds are done by GoReleaser (`main: ./cmd/hq/main.go`, 
 - Fixed-size `[64]byte` helpers (`setByte64`, `hashWrap512`, `pad`/`unpad`) assume exact 64-byte values and panic on mismatch. File/map hashing preserves the legacy 32 KiB block-padded format (`hashPadded`); golden tests lock these outputs.
 - `FORCE_COLOR` is documented in README/help but **not implemented**; color is enabled by default and disabled by the `NO_COLOR` env var or `_forceNoColor`.
 - `HQ_SIG_ONLY`, `HQ_MAP_ONLY`, `HQ_MAP_CLEAN`, `HQ_ADD_SIGNIFY`, `HQ_OWNER` are detected by env-var presence (`syscall.Getenv`), not value parsing.
-- Unlock cache: `hq unlock` stores the raw SPHINCS private key at `~/.hq/.unlocked/<TAG>` and `_allowUnlockViaEnv = true` allows signing without prompting when present; `hq lock` overwrites/removes it. Security-policy constants gate this.
+- Unlock cache: `hq unlock` stores the raw SPHINCS private key at `~/.hq/.unlocked/<TAG>` and the signify seed at `~/.hq/.unlocked/<TAG>.signify.seed`; `_allowUnlockViaEnv = true` allows signing without prompting when present; `hq lock` overwrites/removes both. Security-policy constants gate this.
 - Interpreter policy: only `/bin/sh` (`_sh`) is enabled; `_bash`, `_zsh`, `_fish`, `_js`, `_java`, etc. are `"disabled"` and execution of such containers exits with a policy error. `.hqx` payloads are extracted to a temp file under `/var/tmp` and deleted after execution.
 
 ## Keystore layout (`~/.hq/`)
@@ -38,6 +38,7 @@ Cross-platform release builds are done by GoReleaser (`main: ./cmd/hq/main.go`, 
 - `me`: symlink to the active key's `<TAG>`.
 - `<TAG>.signify.pub`: optional signify public key (`0440`).
 - `.unlocked/<TAG>`: optional cached base64 private key (`0400`), wiped by `hq lock`.
+- `.unlocked/<TAG>.signify.seed`: cached base64 signify seed (`0400`), wiped by `hq lock`.
 - Name TAG is derived via base32 of `sha512/sha3-256` wrap over `OWNER || KEY` in `genTag()`.
 
 ## Signature / container formats (hard-coded offsets)
@@ -51,7 +52,7 @@ Changing these requires updating all readers/writers together:
 - Directory map filenames are `.hqMAP.<unix-ts>.<RFC3339 with '.' instead of ':'>.zst`, length **42** characters. `getMap()` relies on `len(name) == 42` and `name[38:] == ".zst"`; `cleanMapFiles`/`recursiveFileList` use prefix/length checks (`len > 39`, prefix `.hqMAP`). Any format change must update all of these.
 - Map plaintext format (zstd-compressed): repeated records of
   `filename\n<64-byte hex blake3>\n` or, with code-review hashes (`hq c` / `hq code`), `filename\n<hash>\n<chash>\n\n`. The verifier parser distinguishes records by checking whether the byte after a hash is another newline.
-- `sphincs.go` uses `_signifyOffset = 12` and `setLast40` (`in[64-49+i]`) for signify key derivation; these offsets are format-coupled.
+- `sphincs.go` uses the signify seed from `cubetoken.Generate` (`IO.SIGNIFYSEED`) for both `.signify.pub` generation and `.sig` signing; the unlocked cache persists the seed so cached signing matches the public key.
 
 ## CLI action dispatch (`cli.go`)
 

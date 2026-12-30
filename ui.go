@@ -13,7 +13,7 @@ import (
 
 var (
 	// dynamic build time linker config
-	_semver    = "v0.1.47"
+	_semver    = "v0.1.48"
 	_commit    = "GITCOMMIT"
 	_builddate = "BUILDDATE"
 )

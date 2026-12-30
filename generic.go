@@ -13,10 +13,7 @@ func setByte64(in []byte) [64]byte {
 		panic("unrecoveralbe internal error, unable set byte slice [lengh:" + strconv.Itoa(len(in)) + "] to []64byte")
 	}
 	fixed := [64]byte{}
-	for i := range in {
-		//nolint:all todo: clarify gc impact of copy(), refactor src around instead
-		fixed[i] = in[i]
-	}
+	copy(fixed[:], in)
 	return fixed
 }
 
@@ -40,14 +37,13 @@ func pad(in string) (out [64]byte) {
 	return out
 }
 
-func unpad(in [64]byte) (out string) {
-	for i := range in {
-		if in[i] == '=' {
-			break
+func unpad(in [64]byte) string {
+	for i, b := range in {
+		if b == '=' {
+			return string(in[:i])
 		}
-		out += string(in[i])
 	}
-	return out
+	return string(in[:])
 }
 
 func padstring(in string) string {

@@ -23,6 +23,7 @@ const (
 	_empty             = ""
 	_space             = " "
 	_signifyPubExt     = ".signify.pub"
+	_signifySeedExt    = ".signify.seed"
 )
 
 // var
@@ -61,6 +62,7 @@ func (id *HQ) passEntry(reason string) {
 		if _allowUnlockViaEnv {
 			return
 		}
+		id.IO.UnlockedKey = false
 		errOut("unlocked key found, but function disable via build-time security policy, [enter credentials]")
 	}
 	if !id.IO.PwdEnv {
@@ -147,6 +149,7 @@ func getOwnerEnv() string {
 
 // writeSig ...
 func (id *HQ) writeSig() {
+	sourceName := id.IO.FileName
 	ext, prefix := _extSignature, []byte("#HQS#@@@@@@")
 	sig := id.IO.SIG[:]
 	if id.IO.IsExec {
@@ -165,8 +168,8 @@ func (id *HQ) writeSig() {
 		errExit("unable to write signature :" + id.IO.FileName + ext)
 	}
 	if id.IO.SIGNIFYFILE != nil {
-		if err := os.WriteFile(id.IO.FileName+_extSignify, id.IO.SIGNIFYFILE, 0o770); err != nil {
-			errExit("unable to write signify sig :" + id.IO.FileName + _extSignify)
+		if err := os.WriteFile(sourceName+_extSignify, id.IO.SIGNIFYFILE, 0o770); err != nil {
+			errExit("unable to write signify sig :" + sourceName + _extSignify)
 		}
 	}
 }
@@ -249,45 +252,57 @@ func (id *HQ) writeUnlockedKey() {
 	}
 	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
 	writeFileErrExit(filename, []byte(base64.StdEncoding.EncodeToString(id.IO.PRIVKEY[:])), 0o400)
+	writeFileErrExit(filename+_signifySeedExt, []byte(base64.StdEncoding.EncodeToString(id.IO.SIGNIFYSEED[:])), 0o400)
+}
+
+// removeUnlockedKey ...
+func (id *HQ) removeUnlockedKey() bool {
+	keystore := getKeyStore()
+	base := keystore + ".unlocked/" + string(id.ID.TAG[:])
+	for _, filename := range []string{base, base + _signifySeedExt} {
+		if _, err := os.Stat(filename); err == nil {
+			var blind [1452]byte
+			for i := range blind {
+				blind[i] = '0' // simply zero-out, assume non-permanent, non-journaled,  memory-backend storage backend [eg. tmpfs]
+			}
+			if err := os.Chmod(filename, 0o600); err != nil {
+				errOut("Unlocked key removal failed!")
+				return false
+			}
+			writeFileErrExit(filename, blind[:], 0o600)
+			if err := os.Remove(filename); err != nil {
+				errOut("Unlocked key removal failed!")
+				return false
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			errOut("Unlocked key removal failed!")
+			return false
+		}
+	}
+	id.readUnlockedKey()
+	if id.IO.UnlockedKey {
+		errOut("Unlocked key removal failed!")
+		return false
+	}
+	return true
 }
 
 // wipeUnlockedKey ...
 func (id *HQ) wipeUnlockedKey() bool {
-	keystore := getKeyStore()
-	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
-	if _, err := os.Stat(filename); err == nil {
-		var blind [1452]byte
-		for i := range blind {
-			blind[i] = '0' // simply zero-out, assume non-permanent, non-journaled,  memory-backend storage backend [eg. tmpfs]
-		}
-		if err := os.Chmod(filename, 0o600); err != nil {
-			errOut("Unlocked key removal failed!")
-			return false
-		}
-		writeFileErrExit(filename, blind[:], 0o600)
-		if err := os.Remove(filename); err != nil {
-			errOut("Unlocked key removal failed!")
-			return false
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		errOut("Unlocked key removal failed!")
+	if !id.removeUnlockedKey() {
 		return false
 	}
-	id.readUnlockedKey()
-	if !id.IO.UnlockedKey {
-		if id.IO.ColorUI {
-			lock = _Lock
-		}
-		out(lock)
-		return true
+	if id.IO.ColorUI {
+		lock = _Lock
 	}
-	errOut("Unlocked key removal failed!")
-	return false
+	out(lock)
+	return true
 }
 
 // readUnlockedKey ...
 func (id *HQ) readUnlockedKey() {
 	id.IO.UnlockedKey = false
+	clear(id.IO.SIGNIFYSEED[:])
 	keystore := getKeyStore()
 	filename := keystore + ".unlocked/" + string(id.ID.TAG[:])
 	key, err := os.ReadFile(filename)
@@ -301,6 +316,24 @@ func (id *HQ) readUnlockedKey() {
 	}
 	if len(s) != PrivateKeySize {
 		errOut("invalid unlocked key length [" + filename + "]")
+		return
+	}
+	seedFilename := filename + _signifySeedExt
+	seedRaw, err := os.ReadFile(seedFilename)
+	switch {
+	case err == nil:
+		seed, err := base64.StdEncoding.DecodeString(string(seedRaw))
+		if err != nil || len(seed) != len(id.IO.SIGNIFYSEED) {
+			errOut("invalid unlocked signify seed [" + seedFilename + "]")
+			return
+		}
+		copy(id.IO.SIGNIFYSEED[:], seed)
+	case errors.Is(err, os.ErrNotExist):
+		if id.IO.Signify {
+			return
+		}
+	default:
+		errOut("unable to read unlocked signify seed [" + seedFilename + "]")
 		return
 	}
 	copy(id.IO.PRIVKEY[:], s)
@@ -395,6 +428,9 @@ func (id *HQ) pwdTarget(c *Config) {
 func cleanMapFiles(path string) {
 	list := readDir(path)
 	for _, filename := range list {
+		if filename.IsDir() {
+			continue
+		}
 		name := filename.Name()
 		switch {
 		case name[0] != '.':

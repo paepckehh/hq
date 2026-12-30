@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"paepcke.de/signify"
 )
 
 // const
@@ -63,6 +65,9 @@ func (c *Config) cryptoVerify() bool {
 	id.IO.Start = time.Now()
 	id.genSig()
 	id.report()
+	if id.IO.Signify && !verifySignifySignature(id.IO.SIGNIFYPUB, id.IO.SIGNIFYFILE, id.IO.SIGNIFYMSG) {
+		ok = false
+	}
 	out(yON + "\n[ " + cOFF + "verify" + yON + " ]" + cOFF)
 	id.IO.MSG = hashWrap512([]byte(_testVectorMessage))
 	id.IO.End = time.Time{}
@@ -83,4 +88,21 @@ func (c *Config) cryptoVerify() bool {
 	}
 	out(aON + "\n\nCryptographic hq internal library validation failed!" + cOFF)
 	return false
+}
+
+func verifySignifySignature(pubFile, sigFile, raw []byte) bool {
+	pubLines := strings.Split(string(pubFile), _linefeedS)
+	sigLines := strings.Split(string(sigFile), _linefeedS)
+	if len(pubLines) < 2 || len(sigLines) < 2 {
+		return false
+	}
+	pub := signify.PublicKey{Base64: pubLines[1]}
+	if err := pub.Decode(); err != nil {
+		return false
+	}
+	msg := signify.NewMessage()
+	msg.Raw = raw
+	msg.Signature.Base64 = sigLines[1]
+	ok, err := msg.Verify(pub)
+	return err == nil && ok
 }
